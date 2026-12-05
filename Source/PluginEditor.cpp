@@ -135,7 +135,7 @@ void TitMeterEditor::drawDrawer (juce::Graphics& g, juce::Rectangle<int> a)
     const float lufs = lufsView == 0 ? proc.momentary.load() : lufsView == 1 ? proc.shortTerm.load() : proc.integrated.load();
     auto row = [&] { auto r = a.removeFromTop (34); a.removeFromTop (4); return r; };
     hbar (g, row(), lufs, -40.f, 0.f, kBlue, lufsView == 0 ? "LUFS M" : lufsView == 1 ? "LUFS S" : "LUFS I", lufs > -100.f ? juce::String (lufs, 1) : "-inf");
-    { auto r = row (); g.setColour (juce::Colours::white); g.setFont (12.f); g.drawText ("LRA " + juce::String (proc.lra.load(), 1) + " LU", r, juce::Justification::centredLeft); }
+    { auto r = row (); g.setColour (juce::Colours::white); g.setFont (12.f); g.drawText ("LRA " + juce::String (proc.lra.load(), 1) + " LU        DR " + juce::String (proc.dr.load(), 1) + " dB", r, juce::Justification::centredLeft); }
     const float rms = proc.rmsDb.load();
     hbar (g, row(), rms, -40.f, 0.f, kBlue, "RMS", rms > -100.f ? juce::String (rms, 1) + " dB" : "-inf");
     const float pk = proc.peakDb.load();

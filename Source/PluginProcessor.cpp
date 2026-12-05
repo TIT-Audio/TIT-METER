@@ -45,6 +45,9 @@ void TitMeterProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuf
     const float bpd = juce::Decibels::gainToDecibels (bp, -120.f), btd = juce::Decibels::gainToDecibels (btp, -120.f);
     holdCount += n; if (holdCount > (int) (sampleRate.load() * 2.0)) { peakHold = tpHold = -120.f; holdCount = 0; }
     peakHold = juce::jmax (peakHold, bpd); tpHold = juce::jmax (tpHold, btd);
+    // DR: pico de los ultimos ~100 ms menos LUFS momentaneo (igual que el medidor de referencia; 0 si es negativo)
+    drCount += n; drPeak = juce::jmax (drPeak, bp); if (drCount > (int) (sampleRate.load() * 0.1)) { drPrev = drPeak; drPeak = bp; drCount = n; }
+    { const float pk100 = juce::Decibels::gainToDecibels (juce::jmax (drPeak, drPrev), -120.f); dr = juce::jmax (0.f, pk100 - (float) loud.momentary); }
     peakDb = peakHold; truePeakDb = tpHold;
     momentary = (float) loud.momentary; shortTerm = (float) loud.shortTerm; integrated = (float) loud.integrated; lra = (float) loud.lra;
     rmsDb = (float) st.rmsDb(); corr = (float) st.correlation(); pan = (float) st.pan();

@@ -32,7 +32,7 @@ public:
 
     // lecturas (hilo de audio -> interfaz)
     std::atomic<float> momentary { -120.f }, shortTerm { -120.f }, integrated { -120.f }, lra { 0.f };
-    std::atomic<float> rmsDb { -120.f }, peakDb { -120.f }, truePeakDb { -120.f }, corr { 0.f }, pan { 0.f };
+    std::atomic<float> dr { 0.f }, rmsDb { -120.f }, peakDb { -120.f }, truePeakDb { -120.f }, corr { 0.f }, pan { 0.f };
     std::atomic<double> sampleRate { 48000.0 };
     juce::AbstractFifo fifo { 65536 }; std::vector<float> fifoBuf = std::vector<float> (65536), fifoBufR = std::vector<float> (65536);
     juce::AbstractFifo gfifo { 8192 }; std::vector<float> gL = std::vector<float> (8192), gR = std::vector<float> (8192);   // goniometro
@@ -42,5 +42,6 @@ public:
 private:
     titmeter::Loudness loud; titmeter::Stereo st; titmeter::PeakMeter pk[2];
     float peakHold = -120.f, tpHold = -120.f; int holdCount = 0;
+    float drPeak = 0.f, drPrev = 0.f; int drCount = 0;
     std::atomic<bool> resetFlag { false };
 };
