@@ -8,7 +8,7 @@ TitMeterEditor::TitMeterEditor (TitMeterProcessor& p) : AudioProcessorEditor (p)
     setResizable (true, true); setResizeLimits (520, 320, 2400, 1400);
     setSize (juce::jlimit (520, 2400, proc.editorWidth), juce::jlimit (320, 1400, proc.editorHeight));
     fftMode = (proc.analyzerMode.isNotEmpty() ? proc.analyzerMode == "fft" : TitMeterProcessor::settingInt ("analyzer", 0) == 1);
-    drawerOn = TitMeterProcessor::settingInt ("drawer", 1) != 0;
+    drawerOn = TitMeterProcessor::settingInt ("drawer", 0) != 0;
     fallDbPerSec = juce::jlimit (1, 600, TitMeterProcessor::settingInt ("fall", 20));
     addAndMakeVisible (settings); settings.onClick = [this] { showSettings(); };
     addAndMakeVisible (drawerBtn); drawerBtn.onClick = [this] { drawerOn = ! drawerOn; drawerBtn.setButtonText (drawerOn ? ">>" : "<<"); resized(); repaint(); };
@@ -39,7 +39,7 @@ void TitMeterEditor::showSettings()
     m.addItem (11, "Rapida (60 dB/s)", true, fallDbPerSec == 60); m.addItem (12, "Muy rapida (150 dB/s)", true, fallDbPerSec == 150);
     m.addSeparator (); m.addSectionHeader ("Arranque de instancias nuevas");
     m.addItem (5, "Analizador: barritas", true, TitMeterProcessor::settingInt ("analyzer", 0) == 0); m.addItem (6, "Analizador: FFT", true, TitMeterProcessor::settingInt ("analyzer", 0) == 1);
-    m.addItem (7, "Panel derecho: desplegado", true, TitMeterProcessor::settingInt ("drawer", 1) != 0); m.addItem (8, "Panel derecho: oculto", true, TitMeterProcessor::settingInt ("drawer", 1) == 0);
+    m.addItem (7, "Panel derecho: desplegado", true, TitMeterProcessor::settingInt ("drawer", 0) != 0); m.addItem (8, "Panel derecho: oculto", true, TitMeterProcessor::settingInt ("drawer", 0) == 0);
     m.showMenuAsync ({}, [this] (int r)
     {
         if (r == 1 || r == 2) { TitMeterProcessor::setSettingInt ("background", r); loadBackground(); }
