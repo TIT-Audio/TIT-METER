@@ -84,11 +84,23 @@ public:
     void push(float x){ buf[pos]=x; pos=(pos+1)%kFft; }
     int numBars() const { return (int)bars.size(); }
     // calcula las barras (dBFS de pico de sinusoide equivalente) con caida suave
-    void compute(float fallDb=1.5f){
+    // Calcula la amplitud lineal por barra (calibrada: un seno de amplitud A marca A).
+    // Barra = max( potencia sumada en la banda / ENBW de Hann , pico local de 3 bins ) -> ruido = potencia de banda, tonos exactos.
+    void computeAmp(){
         std::vector<std::complex<double>> a(kFft); for(int i=0;i<kFft;++i) a[i]={buf[(pos+i)%kFft]*win[i],0.0}; fft(a);
-        for(size_t b=0;b<bars.size();++b){ int k0=std::max(1,(int)std::floor(edges[b]*kFft/fs)), k1=std::max(k0,(int)std::floor(edges[b+1]*kFft/fs)); double m=0;
-            for(int k=k0;k<=k1&&k<kFft/2;++k){ double mag=std::abs(a[k])*norm; m=std::max(m,mag); }
-            float db=m>1e-9?(float)(20.0*std::log10(m)):-120.f; bars[b]=db; smooth[b]=std::max(db,smooth[b]-fallDb); } }
+        std::vector<double> p(kFft/2+1); for(int k=0;k<=kFft/2;++k){ double m=std::abs(a[k])*norm; p[k]=m*m; }
+        amp.assign(bars.size(),0.0);
+        for(size_t b=0;b<bars.size();++b){
+            int k0=(int)std::ceil(edges[b]*kFft/fs), k1=(int)std::ceil(edges[b+1]*kFft/fs)-1; if(k0<1) k0=1;
+            double sum=0, pk3=0; 
+            if(k1<k0){ int kn=std::max(1,(int)std::lround(0.5*(edges[b]+edges[b+1])*kFft/fs)); k0=k1=kn; }
+            for(int k=k0;k<=k1&&k<kFft/2;++k){ sum+=p[k]; double t=(p[k-1]+p[k]+p[k+1])/1.5; if(t>pk3) pk3=t; }
+            amp[b]=std::sqrt(std::max(sum/1.5,pk3)); }
+    }
+    void setFromAmps(const std::vector<double>& m,float fallDb=1.5f){
+        for(size_t b=0;b<bars.size()&&b<m.size();++b){ float db=m[b]>1e-9?(float)(20.0*std::log10(m[b])):-120.f; bars[b]=db; smooth[b]=std::max(db,smooth[b]-fallDb); } }
+    void compute(float fallDb=1.5f){ computeAmp(); setFromAmps(amp,fallDb); }
+    std::vector<double> amp;
     std::vector<float> bars, smooth; std::vector<double> edges;
 private:
     static void fft(std::vector<std::complex<double>>& a){ int n=(int)a.size(); for(int i=1,j=0;i<n;++i){ int bit=n>>1; for(;j&bit;bit>>=1) j^=bit; j^=bit; if(i<j) std::swap(a[i],a[j]); }

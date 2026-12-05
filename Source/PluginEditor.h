@@ -19,7 +19,7 @@ private:
     TitMeterProcessor& proc;
     juce::LookAndFeel_V4 laf;
     juce::Image bg;
-    titmeter::Spectrum spec;
+    titmeter::Spectrum spec, specR;
     double specFs = 0;
     bool fftMode = false, drawerOn = true;
     int lufsView = 0;   // 0 momentaneo, 1 corto, 2 integrado
