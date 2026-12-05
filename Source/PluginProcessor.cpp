@@ -50,8 +50,8 @@ void TitMeterProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuf
     rmsDb = (float) st.rmsDb(); corr = (float) st.correlation(); pan = (float) st.pan();
     // cola para el espectro (mono) y el goniometro
     int s1, z1, s2, z2; fifo.prepareToWrite (n, s1, z1, s2, z2);
-    for (int i = 0; i < z1; ++i) fifoBuf[(size_t) (s1 + i)] = 0.5f * (l[i] + r[i]);
-    for (int i = 0; i < z2; ++i) fifoBuf[(size_t) (s2 + i)] = 0.5f * (l[z1 + i] + r[z1 + i]);
+    for (int i = 0; i < z1; ++i) { fifoBuf[(size_t) (s1 + i)] = l[i]; fifoBufR[(size_t) (s1 + i)] = r[i]; }
+    for (int i = 0; i < z2; ++i) { fifoBuf[(size_t) (s2 + i)] = l[z1 + i]; fifoBufR[(size_t) (s2 + i)] = r[z1 + i]; }
     fifo.finishedWrite (z1 + z2);
     const int gstep = juce::jmax (1, n / 64);
     for (int i = 0; i < n; i += gstep) { int a, za, bb, zb; gfifo.prepareToWrite (1, a, za, bb, zb); if (za > 0) { gL[(size_t) a] = l[i]; gR[(size_t) a] = r[i]; gfifo.finishedWrite (1); } }
