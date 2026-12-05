@@ -35,7 +35,7 @@ void TitMeterEditor::showSettings()
     m.addSeparator (); m.addSectionHeader ("Analizador");
     m.addItem (3, "Barritas", true, ! fftMode); m.addItem (4, "FFT (curva)", true, fftMode);
     m.addSeparator (); m.addSectionHeader ("Velocidad de caida de las barras");
-    m.addItem (9, "Lenta (3 dB/s)", true, fallDbPerSec == 3); m.addItem (10, "Referencia (20 dB/s)", true, fallDbPerSec == 20);
+    m.addItem (9, "Lenta (3 dB/s)", true, fallDbPerSec == 3); m.addItem (10, "Normal (20 dB/s)", true, fallDbPerSec == 20);
     m.addItem (11, "Rapida (60 dB/s)", true, fallDbPerSec == 60); m.addItem (12, "Muy rapida (150 dB/s)", true, fallDbPerSec == 150);
     m.addSeparator (); m.addSectionHeader ("Arranque de instancias nuevas");
     m.addItem (5, "Analizador: barritas", true, TitMeterProcessor::settingInt ("analyzer", 0) == 0); m.addItem (6, "Analizador: FFT", true, TitMeterProcessor::settingInt ("analyzer", 0) == 1);
@@ -101,7 +101,7 @@ void TitMeterEditor::drawBars (juce::Graphics& g, juce::Rectangle<int> a)
         g.setColour (juce::Colours::white.withAlpha (0.8f)); g.drawText (juce::String (db), a.getX() + 2, (int) y - 7, 30, 14, juce::Justification::right);
     }
     const int nb = spec.numBars(); if (nb < 2) return;
-    const double fmin = 20.0, fmaxv = 20000.0;   // mismo rango que el medidor de referencia
+    const double fmin = 20.0, fmaxv = 20000.0;   // mismo rango que el medidor profesional
     auto xOf = [&] (double f) { return plot.getX() + plot.getWidth() * juce::jlimit (0.f, 1.f, (float) (std::log (f / fmin) / std::log (fmaxv / fmin))); };
     for (double f : { 20., 30., 40., 50., 60., 70., 80., 90., 100., 200., 300., 400., 500., 600., 700., 800., 900., 1000., 2000., 3000., 4000., 5000., 6000., 7000., 8000., 9000., 10000., 20000. })
     {
