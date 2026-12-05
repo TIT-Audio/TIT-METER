@@ -95,7 +95,9 @@ public:
             double sum=0, pk3=0; 
             if(k1<k0){ int kn=std::max(1,(int)std::lround(0.5*(edges[b]+edges[b+1])*kFft/fs)); k0=k1=kn; }
             for(int k=k0;k<=k1&&k<kFft/2;++k){ sum+=p[k]; double t=(p[k-1]+p[k]+p[k+1])/1.5; if(t>pk3) pk3=t; }
-            amp[b]=std::sqrt(std::max(sum/1.5,pk3)); }
+            // ruido (energia repartida en muchos bins) sube unos 6 dB sobre la potencia (lectura instantanea) como el medidor de referencia; tonos (energia concentrada) quedan exactos
+            double ps=sum/1.5, conc=ps>1e-30?std::min(1.0,pk3/ps):1.0; double g=1.0+1.07*(1.0-conc);
+            amp[b]=std::max(std::sqrt(ps)*g, std::sqrt(pk3)); }
     }
     void setFromAmps(const std::vector<double>& m,float fallDb=1.5f){
         for(size_t b=0;b<bars.size()&&b<m.size();++b){ float db=m[b]>1e-9?(float)(20.0*std::log10(m[b])):-120.f; bars[b]=db; smooth[b]=std::max(db,smooth[b]-fallDb); } }
