@@ -92,6 +92,7 @@ void TitMeterEditor::paint (juce::Graphics& g)
 void TitMeterEditor::drawBars (juce::Graphics& g, juce::Rectangle<int> a)
 {
     auto plot = a.reduced (34, 18); plot.removeFromBottom (6);
+    g.setColour (juce::Colour (0x99000000)); g.fillRect (plot);   // fondo oscuro translucido: las barras destacan sobre el dibujo
     g.setFont (11.f);
     for (int db = -50; db <= 0; db += 5)
     {
@@ -122,8 +123,11 @@ void TitMeterEditor::drawBars (juce::Graphics& g, juce::Rectangle<int> a)
         {
             if (spec.edges[(size_t) i + 1] <= fmin || spec.edges[(size_t) i] >= fmaxv) continue;
             const float x0 = xOf (spec.edges[(size_t) i]), x1 = xOf (spec.edges[(size_t) i + 1]); const float y = yOf (spec.smooth[(size_t) i]);
-            g.setColour (kBlue.interpolatedWith (kPink, juce::jlimit (0.f, 1.f, (spec.smooth[(size_t) i] + 50.f) / 50.f)).withAlpha (0.85f));
-            g.fillRect (x0 + 0.5f, y, juce::jmax (1.f, x1 - x0 - 1.f), (float) plot.getBottom() - y);
+            const auto col = kBlue.interpolatedWith (kPink, juce::jlimit (0.f, 1.f, (spec.smooth[(size_t) i] + 50.f) / 50.f)).brighter (0.35f);
+            const float bw = juce::jmax (1.f, x1 - x0 - 1.f), bh = (float) plot.getBottom() - y;
+            g.setColour (col.withAlpha (0.28f)); g.fillRect (x0 - 1.f, y - 2.f, bw + 3.f, bh + 2.f);          // halo
+            g.setColour (col); g.fillRect (x0 + 0.5f, y, bw, bh);                                               // barra opaca
+            g.setColour (juce::Colours::white.withAlpha (0.85f)); g.fillRect (x0 + 0.5f, y, bw, 2.f);          // borde superior brillante
         }
     }
 }
