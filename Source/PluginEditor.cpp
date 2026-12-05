@@ -93,18 +93,22 @@ void TitMeterEditor::drawBars (juce::Graphics& g, juce::Rectangle<int> a)
 {
     auto plot = a.reduced (34, 18); plot.removeFromBottom (6);
     g.setFont (11.f);
-    for (int db = -40; db <= 0; db += 5)
+    for (int db = -50; db <= 0; db += 5)
     {
-        const float y = plot.getY() + plot.getHeight() * (float) (-db) / 40.f;
+        const float y = plot.getY() + plot.getHeight() * (float) (-db) / 50.f;
         g.setColour (juce::Colour (0x33ffffff)); g.drawHorizontalLine ((int) y, (float) plot.getX(), (float) plot.getRight());
         g.setColour (juce::Colours::white.withAlpha (0.8f)); g.drawText (juce::String (db), a.getX() + 2, (int) y - 7, 30, 14, juce::Justification::right);
     }
     const int nb = spec.numBars(); if (nb < 2) return;
-    const double fmin = 5.0, fmaxv = spec.edges.back();
-    auto xOf = [&] (double f) { return plot.getX() + plot.getWidth() * (float) (std::log (f / fmin) / std::log (fmaxv / fmin)); };
-    for (double f : { 10., 100., 1000., 10000. }) { if (f < fmaxv) { g.setColour (juce::Colour (0x22ffffff)); g.drawVerticalLine ((int) xOf (f), (float) plot.getY(), (float) plot.getBottom());
-        g.setColour (juce::Colours::white.withAlpha (0.8f)); g.drawText (f >= 1000 ? juce::String ((int) (f / 1000)) + "k" : juce::String ((int) f), (int) xOf (f) - 20, plot.getBottom() + 1, 40, 14, juce::Justification::centred); } }
-    auto yOf = [&] (float db) { return plot.getY() + plot.getHeight() * (1.f - juce::jlimit (0.f, 1.f, (db + 40.f) / 40.f)); };
+    const double fmin = 20.0, fmaxv = 20000.0;   // mismo rango que el medidor de referencia
+    auto xOf = [&] (double f) { return plot.getX() + plot.getWidth() * juce::jlimit (0.f, 1.f, (float) (std::log (f / fmin) / std::log (fmaxv / fmin))); };
+    for (double f : { 20., 30., 40., 50., 60., 70., 80., 90., 100., 200., 300., 400., 500., 600., 700., 800., 900., 1000., 2000., 3000., 4000., 5000., 6000., 7000., 8000., 9000., 10000., 20000. })
+    {
+        g.setColour (juce::Colour (0x22ffffff)); g.drawVerticalLine ((int) xOf (f), (float) plot.getY(), (float) plot.getBottom());
+        if (f == 20. || f == 30. || f == 50. || f == 70. || f == 100. || f == 200. || f == 300. || f == 500. || f == 700. || f == 1000. || f == 2000. || f == 3000. || f == 5000. || f == 7000. || f == 10000. || f == 20000.)
+        { g.setColour (juce::Colours::white.withAlpha (0.8f)); g.drawText (f >= 1000 ? juce::String ((int) (f / 1000)) + "k" : juce::String ((int) f), (int) xOf (f) - 20, plot.getBottom() + 1, 40, 14, juce::Justification::centred); }
+    }
+    auto yOf = [&] (float db) { return plot.getY() + plot.getHeight() * (1.f - juce::jlimit (0.f, 1.f, (db + 50.f) / 50.f)); };
     if (fftMode)
     {
         juce::Path p; bool first = true;
@@ -116,8 +120,9 @@ void TitMeterEditor::drawBars (juce::Graphics& g, juce::Rectangle<int> a)
     {
         for (int i = 0; i < nb; ++i)
         {
+            if (spec.edges[(size_t) i + 1] <= fmin || spec.edges[(size_t) i] >= fmaxv) continue;
             const float x0 = xOf (spec.edges[(size_t) i]), x1 = xOf (spec.edges[(size_t) i + 1]); const float y = yOf (spec.smooth[(size_t) i]);
-            g.setColour (kBlue.interpolatedWith (kPink, juce::jlimit (0.f, 1.f, (spec.smooth[(size_t) i] + 40.f) / 40.f)).withAlpha (0.85f));
+            g.setColour (kBlue.interpolatedWith (kPink, juce::jlimit (0.f, 1.f, (spec.smooth[(size_t) i] + 50.f) / 50.f)).withAlpha (0.85f));
             g.fillRect (x0 + 0.5f, y, juce::jmax (1.f, x1 - x0 - 1.f), (float) plot.getBottom() - y);
         }
     }
