@@ -1,0 +1,65 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+juce::File TitMeterProcessor::settingsFile()
+{ return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("TIT Audio").getChildFile ("TITMETER.settings"); }
+int TitMeterProcessor::settingInt (const juce::String& key, int def)
+{
+    auto f = settingsFile(); if (! f.existsAsFile()) return def;
+    for (auto& l : juce::StringArray::fromLines (f.loadFileAsString()))
+        if (l.upToFirstOccurrenceOf ("=", false, false).trim().equalsIgnoreCase (key)) return l.fromFirstOccurrenceOf ("=", false, false).trim().getIntValue();
+    return def;
+}
+void TitMeterProcessor::setSettingInt (const juce::String& key, int v)
+{
+    auto f = settingsFile(); f.getParentDirectory().createDirectory();
+    juce::StringArray out; bool done = false;
+    if (f.existsAsFile()) for (auto& l : juce::StringArray::fromLines (f.loadFileAsString()))
+    { if (l.upToFirstOccurrenceOf ("=", false, false).trim().equalsIgnoreCase (key)) { out.add (key + " = " + juce::String (v)); done = true; } else if (l.isNotEmpty()) out.add (l); }
+    if (! done) out.add (key + " = " + juce::String (v));
+    f.replaceWithText (out.joinIntoString ("\n") + "\n");
+}
+
+TitMeterProcessor::TitMeterProcessor()
+    : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true).withOutput ("Output", juce::AudioChannelSet::stereo(), true)) {}
+
+void TitMeterProcessor::prepareToPlay (double sr, int)
+{
+    sampleRate = sr; loud.prepare (sr, 2); st.prepare (sr); for (auto& p : pk) p.prepare ();
+}
+
+void TitMeterProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals nd;
+    const int n = b.getNumSamples(), nc = b.getNumChannels();
+    if (resetFlag.exchange (false)) { loud.reset(); peakHold = tpHold = -120.f; }
+    const float* l = b.getReadPointer (0); const float* r = nc > 1 ? b.getReadPointer (1) : l;
+    const float* ch[2] = { l, r };
+    loud.process (ch, n);
+    float bp = 0.f, btp = 0.f;
+    for (int i = 0; i < n; ++i)
+    {
+        st.push (l[i], r[i]); bp = juce::jmax (bp, std::abs (l[i]), std::abs (r[i]));
+        btp = juce::jmax (btp, pk[0].push (l[i]), pk[1].push (r[i]));
+    }
+    const float bpd = juce::Decibels::gainToDecibels (bp, -120.f), btd = juce::Decibels::gainToDecibels (btp, -120.f);
+    holdCount += n; if (holdCount > (int) (sampleRate.load() * 2.0)) { peakHold = tpHold = -120.f; holdCount = 0; }
+    peakHold = juce::jmax (peakHold, bpd); tpHold = juce::jmax (tpHold, btd);
+    peakDb = peakHold; truePeakDb = tpHold;
+    momentary = (float) loud.momentary; shortTerm = (float) loud.shortTerm; integrated = (float) loud.integrated; lra = (float) loud.lra;
+    rmsDb = (float) st.rmsDb(); corr = (float) st.correlation(); pan = (float) st.pan();
+    // cola para el espectro (mono) y el goniometro
+    int s1, z1, s2, z2; fifo.prepareToWrite (n, s1, z1, s2, z2);
+    for (int i = 0; i < z1; ++i) fifoBuf[(size_t) (s1 + i)] = 0.5f * (l[i] + r[i]);
+    for (int i = 0; i < z2; ++i) fifoBuf[(size_t) (s2 + i)] = 0.5f * (l[z1 + i] + r[z1 + i]);
+    fifo.finishedWrite (z1 + z2);
+    const int gstep = juce::jmax (1, n / 64);
+    for (int i = 0; i < n; i += gstep) { int a, za, bb, zb; gfifo.prepareToWrite (1, a, za, bb, zb); if (za > 0) { gL[(size_t) a] = l[i]; gR[(size_t) a] = r[i]; gfifo.finishedWrite (1); } }
+}
+
+juce::AudioProcessorEditor* TitMeterProcessor::createEditor() { return new TitMeterEditor (*this); }
+void TitMeterProcessor::getStateInformation (juce::MemoryBlock& d)
+{ juce::XmlElement x ("TITMETER"); x.setAttribute ("w", editorWidth); x.setAttribute ("h", editorHeight); x.setAttribute ("mode", analyzerMode); copyXmlToBinary (x, d); }
+void TitMeterProcessor::setStateInformation (const void* d, int s)
+{ if (auto x = getXmlFromBinary (d, s)) { editorWidth = x->getIntAttribute ("w", 980); editorHeight = x->getIntAttribute ("h", 560); analyzerMode = x->getStringAttribute ("mode"); } }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new TitMeterProcessor(); }

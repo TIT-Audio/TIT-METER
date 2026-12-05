@@ -1,0 +1,155 @@
+#include "PluginEditor.h"
+#include "BinaryData.h"
+
+static const juce::Colour kPink (0xffff2fb0), kBlue (0xff3aa0ff);
+
+TitMeterEditor::TitMeterEditor (TitMeterProcessor& p) : AudioProcessorEditor (p), proc (p), goL (256, 0.f), goR (256, 0.f)
+{
+    setResizable (true, true); setResizeLimits (520, 320, 2400, 1400);
+    setSize (juce::jlimit (520, 2400, proc.editorWidth), juce::jlimit (320, 1400, proc.editorHeight));
+    fftMode = (proc.analyzerMode.isNotEmpty() ? proc.analyzerMode == "fft" : TitMeterProcessor::settingInt ("analyzer", 0) == 1);
+    drawerOn = TitMeterProcessor::settingInt ("drawer", 1) != 0;
+    addAndMakeVisible (settings); settings.onClick = [this] { showSettings(); };
+    addAndMakeVisible (drawerBtn); drawerBtn.onClick = [this] { drawerOn = ! drawerOn; drawerBtn.setButtonText (drawerOn ? ">>" : "<<"); resized(); repaint(); };
+    drawerBtn.setButtonText (drawerOn ? ">>" : "<<");
+    addAndMakeVisible (resetBtn); resetBtn.onClick = [this] { proc.resetLoudness(); };
+    addAndMakeVisible (lufsBox); lufsBox.addItemList ({ "Momentary (400 ms)", "Short-term (3 s)", "Integrated" }, 1); lufsBox.setSelectedId (1, juce::dontSendNotification);
+    lufsBox.onChange = [this] { lufsView = lufsBox.getSelectedId() - 1; repaint(); };
+    loadBackground(); startTimerHz (30);
+}
+
+void TitMeterEditor::loadBackground()
+{
+    const int v = TitMeterProcessor::settingInt ("background", 2);
+    bg = v == 1 ? juce::ImageCache::getFromMemory (BinaryData::bg_v1_jpg, BinaryData::bg_v1_jpgSize)
+                : juce::ImageCache::getFromMemory (BinaryData::bg_v2_jpg, BinaryData::bg_v2_jpgSize);
+    repaint();
+}
+
+void TitMeterEditor::showSettings()
+{
+    juce::PopupMenu m;
+    const int v = TitMeterProcessor::settingInt ("background", 2);
+    m.addSectionHeader ("Fondo"); m.addItem (1, "v1 (clasico)", true, v == 1); m.addItem (2, "v2 (neon)", true, v == 2);
+    m.addSeparator (); m.addSectionHeader ("Analizador");
+    m.addItem (3, "Barritas", true, ! fftMode); m.addItem (4, "FFT (curva)", true, fftMode);
+    m.addSeparator (); m.addSectionHeader ("Arranque de instancias nuevas");
+    m.addItem (5, "Analizador: barritas", true, TitMeterProcessor::settingInt ("analyzer", 0) == 0); m.addItem (6, "Analizador: FFT", true, TitMeterProcessor::settingInt ("analyzer", 0) == 1);
+    m.addItem (7, "Panel derecho: desplegado", true, TitMeterProcessor::settingInt ("drawer", 1) != 0); m.addItem (8, "Panel derecho: oculto", true, TitMeterProcessor::settingInt ("drawer", 1) == 0);
+    m.showMenuAsync ({}, [this] (int r)
+    {
+        if (r == 1 || r == 2) { TitMeterProcessor::setSettingInt ("background", r); loadBackground(); }
+        if (r == 3 || r == 4) { fftMode = (r == 4); proc.analyzerMode = fftMode ? "fft" : "bars"; repaint(); }
+        if (r == 5 || r == 6) TitMeterProcessor::setSettingInt ("analyzer", r - 5);
+        if (r == 7 || r == 8) TitMeterProcessor::setSettingInt ("drawer", r == 7 ? 1 : 0);
+    });
+}
+
+void TitMeterEditor::mouseDown (const juce::MouseEvent& e) { if (barsArea.contains (e.getPosition()) && e.mods.isRightButtonDown()) showSettings(); }
+
+void TitMeterEditor::timerCallback()
+{
+    const double fs = proc.sampleRate.load();
+    if (fs != specFs) { specFs = fs; spec.prepare (fs); }
+    int s1, z1, s2, z2; const int avail = proc.fifo.getNumReady(); proc.fifo.prepareToRead (avail, s1, z1, s2, z2);
+    for (int i = 0; i < z1; ++i) spec.push (proc.fifoBuf[(size_t) (s1 + i)]);
+    for (int i = 0; i < z2; ++i) spec.push (proc.fifoBuf[(size_t) (s2 + i)]);
+    proc.fifo.finishedRead (z1 + z2);
+    spec.compute (1.2f);
+    int a, za, b, zb; const int gn = proc.gfifo.getNumReady(); proc.gfifo.prepareToRead (gn, a, za, b, zb);
+    for (int i = 0; i < za; ++i) { goL[(size_t) goPos] = proc.gL[(size_t) (a + i)]; goR[(size_t) goPos] = proc.gR[(size_t) (a + i)]; goPos = (goPos + 1) % (int) goL.size(); }
+    for (int i = 0; i < zb; ++i) { goL[(size_t) goPos] = proc.gL[(size_t) (b + i)]; goR[(size_t) goPos] = proc.gR[(size_t) (b + i)]; goPos = (goPos + 1) % (int) goL.size(); }
+    proc.gfifo.finishedRead (za + zb);
+    repaint();
+}
+
+void TitMeterEditor::resized()
+{
+    auto r = getLocalBounds().reduced (10);
+    auto top = r.removeFromTop (24);
+    settings.setBounds (top.removeFromRight (34)); top.removeFromRight (6); drawerBtn.setBounds (top.removeFromRight (34));
+    drawerArea = {};
+    if (drawerOn) drawerArea = r.removeFromRight (juce::jlimit (230, 340, r.getWidth() / 3));
+    barsArea = r.reduced (4, 0);
+    resetBtn.setVisible (drawerOn); lufsBox.setVisible (drawerOn);
+    if (drawerOn) { resetBtn.setBounds (drawerArea.getX() + 6, drawerArea.getY() + 4, 56, 22); lufsBox.setBounds (drawerArea.getX() + 68, drawerArea.getY() + 4, drawerArea.getWidth() - 76, 22); }
+}
+
+void TitMeterEditor::paint (juce::Graphics& g)
+{
+    g.fillAll (juce::Colours::black);
+    if (bg.isValid()) g.drawImage (bg, getLocalBounds().toFloat(), juce::RectanglePlacement::fillDestination);
+    g.setColour (juce::Colour (0x88000000)); g.fillRect (barsArea);
+    drawBars (g, barsArea);
+    if (drawerOn) { g.setColour (juce::Colour (0x99000000)); g.fillRect (drawerArea); drawDrawer (g, drawerArea); }
+}
+
+void TitMeterEditor::drawBars (juce::Graphics& g, juce::Rectangle<int> a)
+{
+    auto plot = a.reduced (34, 18); plot.removeFromBottom (6);
+    g.setFont (11.f);
+    for (int db = -40; db <= 0; db += 5)
+    {
+        const float y = plot.getY() + plot.getHeight() * (float) (-db) / 40.f;
+        g.setColour (juce::Colour (0x33ffffff)); g.drawHorizontalLine ((int) y, (float) plot.getX(), (float) plot.getRight());
+        g.setColour (juce::Colours::white.withAlpha (0.8f)); g.drawText (juce::String (db), a.getX() + 2, (int) y - 7, 30, 14, juce::Justification::right);
+    }
+    const int nb = spec.numBars(); if (nb < 2) return;
+    const double fmin = 5.0, fmaxv = spec.edges.back();
+    auto xOf = [&] (double f) { return plot.getX() + plot.getWidth() * (float) (std::log (f / fmin) / std::log (fmaxv / fmin)); };
+    for (double f : { 10., 100., 1000., 10000. }) { if (f < fmaxv) { g.setColour (juce::Colour (0x22ffffff)); g.drawVerticalLine ((int) xOf (f), (float) plot.getY(), (float) plot.getBottom());
+        g.setColour (juce::Colours::white.withAlpha (0.8f)); g.drawText (f >= 1000 ? juce::String ((int) (f / 1000)) + "k" : juce::String ((int) f), (int) xOf (f) - 20, plot.getBottom() + 1, 40, 14, juce::Justification::centred); } }
+    auto yOf = [&] (float db) { return plot.getY() + plot.getHeight() * (1.f - juce::jlimit (0.f, 1.f, (db + 40.f) / 40.f)); };
+    if (fftMode)
+    {
+        juce::Path p; bool first = true;
+        for (int i = 0; i < nb; ++i) { const double fc = std::sqrt (spec.edges[(size_t) i] * spec.edges[(size_t) i + 1]); const float x = xOf (fc), y = yOf (spec.smooth[(size_t) i]); if (first) { p.startNewSubPath (x, y); first = false; } else p.lineTo (x, y); }
+        juce::Path fill (p); fill.lineTo (xOf (std::sqrt (spec.edges[(size_t) nb - 1] * spec.edges[(size_t) nb])), (float) plot.getBottom()); fill.lineTo (xOf (std::sqrt (spec.edges[0] * spec.edges[1])), (float) plot.getBottom()); fill.closeSubPath ();
+        g.setColour (kPink.withAlpha (0.25f)); g.fillPath (fill); g.setColour (kPink); g.strokePath (p, juce::PathStrokeType (1.6f));
+    }
+    else
+    {
+        for (int i = 0; i < nb; ++i)
+        {
+            const float x0 = xOf (spec.edges[(size_t) i]), x1 = xOf (spec.edges[(size_t) i + 1]); const float y = yOf (spec.smooth[(size_t) i]);
+            g.setColour (kBlue.interpolatedWith (kPink, juce::jlimit (0.f, 1.f, (spec.smooth[(size_t) i] + 40.f) / 40.f)).withAlpha (0.85f));
+            g.fillRect (x0 + 0.5f, y, juce::jmax (1.f, x1 - x0 - 1.f), (float) plot.getBottom() - y);
+        }
+    }
+}
+
+void TitMeterEditor::hbar (juce::Graphics& g, juce::Rectangle<int> r, float v, float lo, float hi, juce::Colour c, const juce::String& label, const juce::String& txt, float marker)
+{
+    g.setColour (juce::Colours::white.withAlpha (0.85f)); g.setFont (12.f);
+    g.drawText (label, r.removeFromTop (14), juce::Justification::left);
+    auto bar = r.removeFromTop (14); g.setColour (juce::Colour (0x44ffffff)); g.drawRect (bar);
+    const float f = juce::jlimit (0.f, 1.f, (v - lo) / (hi - lo));
+    g.setColour (c); g.fillRect (bar.getX() + 1, bar.getY() + 1, (int) ((bar.getWidth() - 2) * f), bar.getHeight() - 2);
+    if (marker > -999.f) { g.setColour (juce::Colours::white.withAlpha (0.7f)); g.drawVerticalLine (bar.getX() + (int) (bar.getWidth() * (marker - lo) / (hi - lo)), (float) bar.getY(), (float) bar.getBottom()); }
+    g.setColour (juce::Colours::white); g.drawText (txt, bar, juce::Justification::centred);
+}
+
+void TitMeterEditor::drawDrawer (juce::Graphics& g, juce::Rectangle<int> a)
+{
+    a.removeFromTop (30); a = a.reduced (8, 0);
+    const float lufs = lufsView == 0 ? proc.momentary.load() : lufsView == 1 ? proc.shortTerm.load() : proc.integrated.load();
+    auto row = [&] { auto r = a.removeFromTop (34); a.removeFromTop (4); return r; };
+    hbar (g, row(), lufs, -40.f, 0.f, kBlue, lufsView == 0 ? "LUFS M" : lufsView == 1 ? "LUFS S" : "LUFS I", lufs > -100.f ? juce::String (lufs, 1) : "-inf");
+    { auto r = row (); g.setColour (juce::Colours::white); g.setFont (12.f); g.drawText ("LRA " + juce::String (proc.lra.load(), 1) + " LU", r, juce::Justification::centredLeft); }
+    const float rms = proc.rmsDb.load();
+    hbar (g, row(), rms, -40.f, 0.f, kBlue, "RMS", rms > -100.f ? juce::String (rms, 1) + " dB" : "-inf");
+    const float pk = proc.peakDb.load();
+    hbar (g, row(), pk, -40.f, 2.f, pk > 0.f ? kPink : juce::Colours::white, "PEAK", pk > -100.f ? juce::String (pk, 1) + " dB" : "-inf", 0.f);
+    const float tp = proc.truePeakDb.load();
+    hbar (g, row(), tp, -40.f, 2.f, tp > 0.f ? kPink : juce::Colours::white, "TRUE PEAK", tp > -100.f ? juce::String (tp, 1) + " dBTP" : "-inf", 0.f);
+    const float co = proc.corr.load();
+    hbar (g, row(), co, -1.f, 1.f, co < 0.f ? kPink : kBlue, "CORRELATION", juce::String (co, 2), 0.f);
+    const float pn = proc.pan.load();
+    hbar (g, row(), pn, -1.f, 1.f, kBlue, "PAN  L - R", juce::String (pn, 2), 0.f);
+    // goniometro
+    auto gr = a.removeFromTop (juce::jmin (a.getHeight(), a.getWidth())).reduced (6); gr = gr.withSizeKeepingCentre (juce::jmin (gr.getWidth(), gr.getHeight()), juce::jmin (gr.getWidth(), gr.getHeight()));
+    g.setColour (juce::Colour (0x44ffffff)); g.drawRect (gr); g.drawLine ((float) gr.getX(), (float) gr.getBottom(), (float) gr.getRight(), (float) gr.getY(), 0.5f); g.drawLine ((float) gr.getX(), (float) gr.getY(), (float) gr.getRight(), (float) gr.getBottom(), 0.5f);
+    g.setColour (kPink.withAlpha (0.8f));
+    const float cx = gr.getCentreX(), cy = gr.getCentreY(), sc = gr.getWidth() * 0.5f;
+    for (size_t i = 0; i < goL.size(); ++i) { const float l = goL[i], r = goR[i]; const float m = (l + r) * 0.7071f, s = (l - r) * 0.7071f; g.fillRect (cx + s * sc, cy - m * sc, 1.5f, 1.5f); }
+}
