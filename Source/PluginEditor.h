@@ -1,0 +1,30 @@
+#pragma once
+#include "PluginProcessor.h"
+
+class TitMeterEditor : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    explicit TitMeterEditor (TitMeterProcessor&);
+    ~TitMeterEditor() override { setLookAndFeel (nullptr); proc.editorWidth = getWidth(); proc.editorHeight = getHeight(); }
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+private:
+    void timerCallback() override;
+    void loadBackground();
+    void showSettings();
+    void drawBars (juce::Graphics&, juce::Rectangle<int>);
+    void drawDrawer (juce::Graphics&, juce::Rectangle<int>);
+    void hbar (juce::Graphics&, juce::Rectangle<int>, float v, float lo, float hi, juce::Colour c, const juce::String& label, const juce::String& txt, float marker = -1000.f);
+    TitMeterProcessor& proc;
+    juce::LookAndFeel_V4 laf;
+    juce::Image bg;
+    titmeter::Spectrum spec;
+    double specFs = 0;
+    bool fftMode = false, drawerOn = true;
+    int lufsView = 0;   // 0 momentaneo, 1 corto, 2 integrado
+    juce::TextButton settings { "..." }, drawerBtn { ">>" }, resetBtn { "Reset" };
+    juce::ComboBox lufsBox;
+    juce::Rectangle<int> barsArea, drawerArea;
+    std::vector<float> goL, goR; int goPos = 0;
+};

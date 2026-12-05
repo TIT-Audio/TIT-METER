@@ -1,0 +1,110 @@
+// TIT METER - nucleo de medicion (AGPLv3): LUFS (BS.1770-4 / EBU R128), RMS, pico, pico real, correlacion, pan y barras de espectro.
+#pragma once
+#include <vector>
+#include <cmath>
+#include <complex>
+#include <algorithm>
+#include <cstring>
+#include <deque>
+
+namespace titmeter {
+
+constexpr double kPi = 3.14159265358979323846;
+
+struct Biquad {
+    double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
+    double process(double x){ double y=b0*x+z1; z1=b1*x-a1*y+z2; z2=b2*x-a2*y; return y; }
+    void reset(){ z1=z2=0; }
+};
+
+// Ponderacion K de BS.1770 (shelf + paso alto) para cualquier frecuencia de muestreo
+inline void kWeightCoeffs(double fs, Biquad& sh, Biquad& hp){
+    { double f0=1681.974450955533, G=3.999843853973347, Q=0.7071752369554196;
+      double K=std::tan(kPi*f0/fs), Vh=std::pow(10.0,G/20.0), Vb=std::pow(Vh,0.4996667741545416);
+      double a0=1.0+K/Q+K*K;
+      sh.b0=(Vh+Vb*K/Q+K*K)/a0; sh.b1=2.0*(K*K-Vh)/a0; sh.b2=(Vh-Vb*K/Q+K*K)/a0;
+      sh.a1=2.0*(K*K-1.0)/a0;  sh.a2=(1.0-K/Q+K*K)/a0; }
+    { double f0=38.13547087602444, Q=0.5003270373238773;
+      double K=std::tan(kPi*f0/fs); double a0=1.0+K/Q+K*K;
+      hp.b0=1; hp.b1=-2; hp.b2=1; hp.a1=2.0*(K*K-1.0)/a0; hp.a2=(1.0-K/Q+K*K)/a0; }
+}
+
+// Medidor de sonoridad: momentaneo (400 ms), corto (3 s), integrado (con puertas) y rango (LRA)
+class Loudness {
+public:
+    void prepare(double sr,int ch){ fs=sr; nch=std::min(ch,2); for(int c=0;c<2;++c){ kWeightCoeffs(fs,sh[c],hp[c]); }
+        step=(int)std::lround(fs*0.1); winM=4; winS=30; reset(); }
+    void reset(){ for(int c=0;c<2;++c){sh[c].reset();hp[c].reset();} acc=0; cnt=0; ring.clear(); blocks.clear(); shorts.clear();
+        momentary=shortTerm=-120; integrated=-120; lra=0; }
+    void process(const float* const* x,int n){
+        for(int i=0;i<n;++i){
+            double p=0;
+            for(int c=0;c<nch;++c){ double y=hp[c].process(sh[c].process((double)x[c][i])); p+=y*y; }   // L,R con peso 1
+            acc+=p; if(++cnt>=step){ ring.push_back(acc/cnt); if(ring.size()>(size_t)winS) ring.pop_front(); acc=0; cnt=0; update(); }
+        }
+    }
+    double momentary=-120, shortTerm=-120, integrated=-120, lra=0;
+private:
+    static double toLufs(double ms){ return ms>1e-12 ? -0.691+10.0*std::log10(ms) : -120.0; }
+    double meanLast(int n) const { if((int)ring.size()<n) return 0; double s=0; for(size_t i=ring.size()-n;i<ring.size();++i) s+=ring[i]; return s/n; }
+    void update(){
+        if((int)ring.size()>=winM){ double m=meanLast(winM); momentary=toLufs(m); blocks.push_back(m); }
+        else momentary=toLufs(meanLast((int)ring.size()));
+        if((int)ring.size()>=winS){ double s=meanLast(winS); shortTerm=toLufs(s); shorts.push_back(s); } else shortTerm=toLufs(meanLast((int)ring.size()));
+        // integrado: puerta absoluta -70, relativa -10 LU
+        double sum=0; int k=0; for(double b:blocks) if(toLufs(b)>-70.0){sum+=b;++k;}
+        if(k){ double rel=toLufs(sum/k)-10.0; double s2=0; int k2=0; for(double b:blocks) if(toLufs(b)>-70.0&&toLufs(b)>rel){s2+=b;++k2;} integrated=k2?toLufs(s2/k2):-120; }
+        // LRA: cortos con puerta absoluta -70 y relativa -20, percentil 10-95
+        std::vector<double> v; double s3=0; int k3=0; for(double b:shorts) if(toLufs(b)>-70.0){ s3+=b; ++k3; }
+        if(k3){ double rel=toLufs(s3/k3)-20.0; for(double b:shorts) if(toLufs(b)>-70.0&&toLufs(b)>rel) v.push_back(toLufs(b)); }
+        if(v.size()>1){ std::sort(v.begin(),v.end()); lra=v[(size_t)((v.size()-1)*0.95)]-v[(size_t)((v.size()-1)*0.10)]; } else lra=0;
+    }
+    double fs=48000; int nch=2, step=4800, winM=4, winS=30, cnt=0; double acc=0;
+    Biquad sh[2],hp[2]; std::deque<double> ring; std::vector<double> blocks, shorts;
+};
+
+// Pico real (4x, sinc con ventana) usado por los medidores
+class PeakMeter {
+public:
+    void prepare(){ taps=24; N=4; ph.assign(N,std::vector<float>(2*taps)); for(int p=0;p<N;++p) for(int k=-taps+1;k<=taps;++k){ double x=k-(double)p/N; double s=std::abs(x)<1e-9?1.0:std::sin(kPi*x)/(kPi*x); double T=taps+1; double w=0.42+0.5*std::cos(kPi*x/T)+0.08*std::cos(2*kPi*x/T); ph[p][k+taps-1]=(float)(s*w);} h.assign(2*taps,0.f); pos=0; }
+    // devuelve pico real (lineal) de la muestra
+    float push(float x){ h[pos]=x; pos=(pos+1)%(int)h.size(); float m=std::abs(x); for(int p=1;p<N;++p){ float a=0; for(int k=0;k<2*taps;++k) a+=ph[p][k]*h[(pos+k)%(int)h.size()]; m=std::max(m,std::abs(a)); } return m; }
+    int taps=24,N=4,pos=0; std::vector<std::vector<float>> ph; std::vector<float> h;
+};
+
+// Espectro en barras: FFT de 16384 con ventana Hann; cada barra = potencia de su banda (1/6 de octava entre fmin y fmax), en dBFS
+class Spectrum {
+public:
+    static constexpr int kFft=16384;
+    void prepare(double sr,double fmin=5.0,double fmax=30000.0,double bandsPerOct=6.0){
+        fs=sr; fmaxEff=std::min(fmax,0.5*sr*0.999); int nb=(int)std::ceil(std::log2(fmaxEff/fmin)*bandsPerOct);
+        edges.resize(nb+1); for(int i=0;i<=nb;++i) edges[i]=fmin*std::pow(2.0,(double)i/bandsPerOct); edges.back()=std::min(edges.back(),fmaxEff);
+        win.resize(kFft); double ws=0; for(int i=0;i<kFft;++i){ win[i]=0.5-0.5*std::cos(2*kPi*i/kFft); ws+=win[i]; } norm=2.0/ws;
+        buf.assign(kFft,0.f); pos=0; bars.assign(nb,-120.f); smooth.assign(nb,-120.f); }
+    void push(float x){ buf[pos]=x; pos=(pos+1)%kFft; }
+    int numBars() const { return (int)bars.size(); }
+    // calcula las barras (dBFS de pico de sinusoide equivalente) con caida suave
+    void compute(float fallDb=1.5f){
+        std::vector<std::complex<double>> a(kFft); for(int i=0;i<kFft;++i) a[i]={buf[(pos+i)%kFft]*win[i],0.0}; fft(a);
+        for(size_t b=0;b<bars.size();++b){ int k0=std::max(1,(int)std::floor(edges[b]*kFft/fs)), k1=std::max(k0,(int)std::floor(edges[b+1]*kFft/fs)); double m=0;
+            for(int k=k0;k<=k1&&k<kFft/2;++k){ double mag=std::abs(a[k])*norm; m=std::max(m,mag); }
+            float db=m>1e-9?(float)(20.0*std::log10(m)):-120.f; bars[b]=db; smooth[b]=std::max(db,smooth[b]-fallDb); } }
+    std::vector<float> bars, smooth; std::vector<double> edges;
+private:
+    static void fft(std::vector<std::complex<double>>& a){ int n=(int)a.size(); for(int i=1,j=0;i<n;++i){ int bit=n>>1; for(;j&bit;bit>>=1) j^=bit; j^=bit; if(i<j) std::swap(a[i],a[j]); }
+        for(int len=2;len<=n;len<<=1){ double ang=-2*kPi/len; std::complex<double> wl(std::cos(ang),std::sin(ang)); for(int i=0;i<n;i+=len){ std::complex<double> w(1); for(int j=0;j<len/2;++j){ auto u=a[i+j], v=a[i+j+len/2]*w; a[i+j]=u+v; a[i+j+len/2]=u-v; w*=wl; } } } }
+    double fs=48000, fmaxEff=30000, norm=1; std::vector<double> win; std::vector<float> buf; int pos=0;
+};
+
+// Correlacion de fase, pan y RMS (ventana ~300 ms)
+struct Stereo {
+    void prepare(double sr){ k=std::exp(-1.0/(0.3*sr)); reset(); }
+    void reset(){ ll=rr=lr=0; }
+    void push(float l,float r){ ll=k*ll+(1-k)*l*l; rr=k*rr+(1-k)*r*r; lr=k*lr+(1-k)*l*r; }
+    double correlation() const { double d=std::sqrt(ll*rr); return d>1e-12? lr/d : 0.0; }
+    double pan() const { double s=ll+rr; return s>1e-12? (rr-ll)/s : 0.0; }     // -1 izquierda .. +1 derecha
+    double rmsDb() const { double m=0.5*(ll+rr); return m>1e-12? 10*std::log10(m*2.0)-3.0103 : -120.0; } // RMS de sinusoide: 0 dBFS pico = -3.01 dB
+    double k=0.99,ll=0,rr=0,lr=0;
+};
+
+} // namespace titmeter
