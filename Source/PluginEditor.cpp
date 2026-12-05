@@ -55,7 +55,7 @@ void TitMeterEditor::timerCallback()
     for (int i = 0; i < z1; ++i) { spec.push (proc.fifoBuf[(size_t) (s1 + i)]); specR.push (proc.fifoBufR[(size_t) (s1 + i)]); }
     for (int i = 0; i < z2; ++i) { spec.push (proc.fifoBuf[(size_t) (s2 + i)]); specR.push (proc.fifoBufR[(size_t) (s2 + i)]); }
     proc.fifo.finishedRead (z1 + z2);
-    spec.computeAmp(); specR.computeAmp(); { std::vector<double> m (spec.amp.size()); for (size_t i = 0; i < m.size(); ++i) m[i] = 0.5 * (spec.amp[i] + specR.amp[i]); spec.setFromAmps (m, 1.2f); }
+    spec.computeAmp(); specR.computeAmp(); { std::vector<double> m (spec.amp.size()); for (size_t i = 0; i < m.size(); ++i) m[i] = 0.5 * (spec.amp[i] + specR.amp[i]); spec.setFromAmps (m, 0.1f); }
     int a, za, b, zb; const int gn = proc.gfifo.getNumReady(); proc.gfifo.prepareToRead (gn, a, za, b, zb);
     for (int i = 0; i < za; ++i) { goL[(size_t) goPos] = proc.gL[(size_t) (a + i)]; goR[(size_t) goPos] = proc.gR[(size_t) (a + i)]; goPos = (goPos + 1) % (int) goL.size(); }
     for (int i = 0; i < zb; ++i) { goL[(size_t) goPos] = proc.gL[(size_t) (b + i)]; goR[(size_t) goPos] = proc.gR[(size_t) (b + i)]; goPos = (goPos + 1) % (int) goL.size(); }
