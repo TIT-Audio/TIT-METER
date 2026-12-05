@@ -21,7 +21,7 @@ TitMeterEditor::TitMeterEditor (TitMeterProcessor& p) : AudioProcessorEditor (p)
 
 void TitMeterEditor::loadBackground()
 {
-    const int v = TitMeterProcessor::settingInt ("background", 2);
+    const int v = TitMeterProcessor::settingInt ("background", 1);
     bg = v == 1 ? juce::ImageCache::getFromMemory (BinaryData::bg_v1_jpg, BinaryData::bg_v1_jpgSize)
                 : juce::ImageCache::getFromMemory (BinaryData::bg_v2_jpg, BinaryData::bg_v2_jpgSize);
     repaint();
@@ -30,7 +30,7 @@ void TitMeterEditor::loadBackground()
 void TitMeterEditor::showSettings()
 {
     juce::PopupMenu m;
-    const int v = TitMeterProcessor::settingInt ("background", 2);
+    const int v = TitMeterProcessor::settingInt ("background", 1);
     m.addSectionHeader ("Fondo"); m.addItem (1, "v1 (clasico)", true, v == 1); m.addItem (2, "v2 (neon)", true, v == 2);
     m.addSeparator (); m.addSectionHeader ("Analizador");
     m.addItem (3, "Barritas", true, ! fftMode); m.addItem (4, "FFT (curva)", true, fftMode);
