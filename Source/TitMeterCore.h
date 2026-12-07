@@ -87,7 +87,7 @@ public:
         edges.resize(nb+1); for(int i=0;i<=nb;++i) edges[i]=fmin*std::pow(2.0,(double)i/bandsPerOct); edges.back()=std::min(edges.back(),fmaxEff);
         for(int t=0;t<4;++t){ int N=kN[t]; wins[t].resize(N); double ws=0; for(int i=0;i<N;++i){ wins[t][i]=0.5-0.5*std::cos(2*kPi*i/N); ws+=wins[t][i]; } norms[t]=2.0/ws; }
         // cada banda usa la FFT mas corta que aun le da >=10 bins de ancho (ajustado con musica contra la referencia): agudos rapidos (como el medidor de referencia), graves con resolucion
-        static const double need[4]={10.0,5.0,5.0,0.0}; bandTier.assign(nb,3); for(int b=0;b<nb;++b){ double bw=edges[b+1]-edges[b]; for(int t=0;t<4;++t){ if(bw*kN[t]/sr>=need[t]){ bandTier[b]=t; break; } } }
+        static const double need[4]={10.0,5.0,1.0,0.0}; bandTier.assign(nb,3); for(int b=0;b<nb;++b){ double bw=edges[b+1]-edges[b]; for(int t=0;t<4;++t){ if(bw*kN[t]/sr>=need[t]){ bandTier[b]=t; break; } } }
         buf.assign(kFft,0.f); pos=0; bars.assign(nb,-120.f); smooth.assign(nb,-120.f); }
     void push(float x){ buf[pos]=x; pos=(pos+1)%kFft; }
     int numBars() const { return (int)bars.size(); }
