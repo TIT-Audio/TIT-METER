@@ -116,8 +116,13 @@ public:
     void fastStep(){
         if(!havePc||bars.empty()) return;
         const int nb=(int)bars.size(); if((int)accMax.size()!=nb) accMax.assign(nb,0.0);
-        phave[0]=false; std::vector<double> a; std::vector<double> keepW=wlast; blendAmp(a); wlast=keepW;
-        for(int b=0;b<nb;++b) if(bandTier[b]==0 && a[b]>accMax[b]) accMax[b]=a[b];
+        phave[0]=false; std::vector<double> a; std::vector<double> keepW=wlast; blendAmp(a); std::vector<double> wn=wlast; wlast=keepW;
+        for(int b=0;b<nb;++b) if(bandTier[b]==0){
+            double v=a[b];
+            // picos rapidos de agudos (eses de la voz): -1,2 dB a partir de ~8,5 kHz, solo en lo no tonal (los tonos siguen exactos)
+            if((int)wn.size()==nb){ const double fc=std::sqrt(edges[b]*edges[b+1]); const double sp=std::max(0.0,std::min(1.0,std::log2(fc/8500.0)/0.25));
+                v*=1.0+(std::pow(10.0,-1.2*sp/20.0)-1.0)*wn[b]; }
+            if(v>accMax[b]) accMax[b]=v; }
     }
     void computeAmpFor(const std::vector<int>& bt,std::vector<double>& out){
         const int nb=(int)bars.size(); out.assign(nb,0.0);
