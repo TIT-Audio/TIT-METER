@@ -163,7 +163,9 @@ public:
             // muy agudos: -1,5 dB extra de 12 kHz hacia arriba (medido en dos canciones: ahi la referencia marca menos)
             const double top=std::max(0.0,std::min(1.0,std::log2(fc/12000.0)/0.4));
             const double up5=std::max(0.0,std::min(1.0,std::log2(fc/3900.0)/0.25))*std::max(0.0,std::min(1.0,1.0-std::log2(fc/8000.0)/0.17));   // -2,0 dB entre 4,5 y 8 kHz
-            const double tl=1.0+(std::pow(10.0,(4.6*tr-6.5*lo-1.6*hf-1.5*top+midDb-2.0*up5)/20.0)-1.0)*w;
+            // kick (barras de ~42 y ~48 Hz): -2,6 dB como maximo y solo en lo no tonal (la referencia marca ~1,8 dB menos en los golpes)
+            const double kk=std::max(0.0,1.0-std::fabs(std::log2(fc/47.0))/0.3);
+            const double tl=1.0+(std::pow(10.0,(4.6*tr-6.5*lo-1.6*hf-1.5*top-2.6*kk+midDb-2.0*up5)/20.0)-1.0)*w;
             gv[b]=g*tl; wv[b]=w; }
         // la subida se suaviza entre bandas vecinas: sin saltos de barra a barra (que "se descontrole")
         wlast=wv;
