@@ -164,15 +164,18 @@ public:
             const double top=std::max(0.0,std::min(1.0,std::log2(fc/12000.0)/0.4));
             const double up5=std::max(0.0,std::min(1.0,std::log2(fc/3900.0)/0.25))*std::max(0.0,std::min(1.0,1.0-std::log2(fc/8000.0)/0.17));   // -2,0 dB entre 4,5 y 8 kHz
             // kick (barras de ~42 y ~48 Hz): -2,6 dB como maximo y solo en lo no tonal (la referencia marca ~1,8 dB menos en los golpes)
-            const double kk=std::max(0.0,1.0-std::fabs(std::log2(fc/47.0))/0.3);
-            const double tl=1.0+(std::pow(10.0,(4.6*tr-6.5*lo-1.6*hf-1.5*top-2.6*kk+midDb-2.0*up5)/20.0)-1.0)*w;
+            const double kk=std::max(0.0,1.0-std::fabs(std::log2(fc/45.0))/0.3);
+            const double tl=1.0+(std::pow(10.0,(4.6*tr-6.5*lo-1.6*hf-1.5*top-2.5*kk+midDb-2.0*up5)/20.0)-1.0)*w;
             gv[b]=g*tl; wv[b]=w; }
         // la subida se suaviza entre bandas vecinas: sin saltos de barra a barra (que "se descontrole")
         wlast=wv;
         for(int b=0;b<nb;++b){ const double gl=gv[std::max(0,b-1)], gr=gv[std::min(nb-1,b+1)], gs0=0.25*gl+0.5*gv[b]+0.25*gr, gs=gv[b]+(gs0-gv[b])*wv[b];
             // energia de la banda repartida con las vecinas (barras menos nerviosas, como la referencia); los tonos puros siguen exactos por pk3
             const double pl=psv[std::max(0,b-1)], pr=psv[std::min(nb-1,b+1)], pm0=SMOOTHA*pl+(1.0-2.0*SMOOTHA)*psv[b]+SMOOTHA*pr, pm=psv[b]+(pm0-psv[b])*wv[b];   // tonos y barridos (w=0): sin repartir, miden lo que son
-            out[b]=std::max(std::sqrt(pm)*gs, std::sqrt(pk3v[b])); }
+            // el kick (barras de ~42 y ~48 Hz) tambien se lee por el pico de 3 bins: ahi tambien baja, solo en lo no tonal (w) y los tonos puros siguen exactos
+            const double fcb=std::sqrt(edges[b]*edges[b+1]), kkb=std::max(0.0,1.0-std::fabs(std::log2(fcb/45.0))/0.3);
+            const double kp=1.0+(std::pow(10.0,-2.5*kkb/20.0)-1.0)*wv[b];
+            out[b]=std::max(std::sqrt(pm)*gs, std::sqrt(pk3v[b])*kp); }
     }
     void setFromAmps(const std::vector<double>& m,float fallDb=1.5f){
         // Ensanchamiento medido en el vecindario: cada barra aporta a sus vecinas (+1: -15,5 dB, -1: -21 dB, +2: -35 dB, -2: -40 dB)
