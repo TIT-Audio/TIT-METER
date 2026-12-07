@@ -5,14 +5,18 @@ static const juce::Colour kPink (0xffff2fb0), kBlue (0xff3aa0ff);
 
 TitMeterEditor::TitMeterEditor (TitMeterProcessor& p) : AudioProcessorEditor (p), proc (p), goL (256, 0.f), goR (256, 0.f)
 {
-    setResizable (true, true); setResizeLimits (520, 320, 2400, 1400);
-    setSize (juce::jlimit (520, 2400, proc.editorWidth), juce::jlimit (320, 1400, proc.editorHeight));
+    setResizable (true, true);
     fftMode = (proc.analyzerMode.isNotEmpty() ? proc.analyzerMode == "fft" : TitMeterProcessor::settingInt ("analyzer", 0) == 1);
     drawerOn = TitMeterProcessor::settingInt ("drawer", 0) != 0;
+    gonioOn = TitMeterProcessor::settingInt ("gonio", 1) != 0;
+    applyLimits();
+    setSize (juce::jlimit (minWidth(), 2400, proc.editorWidth), juce::jlimit (320, 1400, proc.editorHeight));
     fallDbPerSec = juce::jlimit (1, 600, TitMeterProcessor::settingInt ("fall", 17)); if (fallDbPerSec != 68 && fallDbPerSec != 34) fallDbPerSec = 17;
     addAndMakeVisible (settings); settings.onClick = [this] { showSettings(); };
-    addAndMakeVisible (drawerBtn); drawerBtn.onClick = [this] { drawerOn = ! drawerOn; drawerBtn.setButtonText (drawerOn ? ">>" : "<<"); resized(); repaint(); };
+    addAndMakeVisible (drawerBtn); drawerBtn.onClick = [this] { drawerOn = ! drawerOn; drawerBtn.setButtonText (drawerOn ? ">>" : "<<"); applyLimits(); if (getWidth() < minWidth()) setSize (minWidth(), getHeight()); resized(); repaint(); };
     drawerBtn.setButtonText (drawerOn ? ">>" : "<<");
+    addAndMakeVisible (gonioBtn); gonioBtn.setClickingTogglesState (true); gonioBtn.setToggleState (gonioOn, juce::dontSendNotification);
+    gonioBtn.onClick = [this] { gonioOn = gonioBtn.getToggleState(); TitMeterProcessor::setSettingInt ("gonio", gonioOn ? 1 : 0); resized(); repaint(); };
     addAndMakeVisible (resetBtn); resetBtn.onClick = [this] { proc.resetLoudness(); };
     addAndMakeVisible (lufsBox); lufsBox.addItemList ({ "Momentary (400 ms)", "Short-term (3 s)", "Integrated" }, 1); lufsBox.setSelectedId (1, juce::dontSendNotification);
     lufsBox.onChange = [this] { lufsView = lufsBox.getSelectedId() - 1; repaint(); };
@@ -69,33 +73,47 @@ void TitMeterEditor::timerCallback()
     repaint();
 }
 
+// Tope de redimensionado: con el panel desplegado es el tamano minimo en el que todo se ve completo
+void TitMeterEditor::applyLimits() { setResizeLimits (minWidth(), 320, 2400, 1400); }
+
 void TitMeterEditor::resized()
 {
     auto r = getLocalBounds().reduced (10);
     auto top = r.removeFromTop (24);
     settings.setBounds (top.removeFromRight (34)); top.removeFromRight (6); drawerBtn.setBounds (top.removeFromRight (34));
-    drawerArea = {};
-    if (drawerOn) drawerArea = r.removeFromRight (juce::jlimit (230, 340, r.getWidth() / 3));
-    outArea = r.removeFromRight (78); r.removeFromRight (4);
+    drawerArea = outArea = statsArea = gonioArea = {}; gonioShown = false;
+    if (drawerOn)
+    {
+        const int base = juce::jlimit (300, 360, r.getWidth() / 3);
+        const int side = juce::jmax (0, juce::jmin (r.getHeight() - 38, 230));
+        gonioShown = gonioOn && r.getWidth() >= base + side + 8 + 520;   // si no cabe, el cuadro del estereo se oculta solo
+        drawerArea = r.removeFromRight (base + (gonioShown ? side + 8 : 0));
+        auto body = drawerArea.withTrimmedTop (30);
+        if (gonioShown) { gonioArea = body.removeFromRight (side + 8).withTrimmedRight (8).withTrimmedLeft (8); }
+        outArea = body.removeFromRight (78); statsArea = body.reduced (8, 0);
+    }
     barsArea = r.reduced (4, 0);
-    resetBtn.setVisible (drawerOn); lufsBox.setVisible (drawerOn);
-    if (drawerOn) { resetBtn.setBounds (drawerArea.getX() + 6, drawerArea.getY() + 4, 56, 22); lufsBox.setBounds (drawerArea.getX() + 68, drawerArea.getY() + 4, drawerArea.getWidth() - 76, 22); }
+    resetBtn.setVisible (drawerOn); lufsBox.setVisible (drawerOn); gonioBtn.setVisible (drawerOn);
+    if (drawerOn)
+    {
+        resetBtn.setBounds (drawerArea.getX() + 6, drawerArea.getY() + 4, 56, 22);
+        gonioBtn.setBounds (drawerArea.getRight() - 6 - 34, drawerArea.getY() + 4, 34, 22);
+        lufsBox.setBounds (drawerArea.getX() + 68, drawerArea.getY() + 4, drawerArea.getWidth() - 68 - 6 - 34 - 6, 22);
+    }
 }
 
 void TitMeterEditor::paint (juce::Graphics& g)
 {
     g.fillAll (juce::Colours::black);
     if (bg.isValid()) g.drawImage (bg, getLocalBounds().toFloat(), juce::RectanglePlacement::fillDestination);
-    g.setColour (juce::Colour (0x88000000)); g.fillRect (barsArea);
     drawBars (g, barsArea);
-    g.setColour (juce::Colour (0x88000000)); g.fillRect (outArea); drawOut (g, outArea);
-    if (drawerOn) { g.setColour (juce::Colour (0x99000000)); g.fillRect (drawerArea); drawDrawer (g, drawerArea); }
+    if (drawerOn) { g.setColour (juce::Colour (0x59000000)); g.fillRect (drawerArea); drawDrawer (g, drawerArea); drawOut (g, outArea); if (gonioShown) drawGonio (g, gonioArea); }
 }
 
 void TitMeterEditor::drawBars (juce::Graphics& g, juce::Rectangle<int> a)
 {
     auto plot = a.reduced (34, 18); plot.removeFromBottom (6);
-    g.setColour (juce::Colour (0x99000000)); g.fillRect (plot);   // fondo oscuro translucido: las barras destacan sobre el dibujo
+    g.setColour (juce::Colour (0x4d000000)); g.fillRect (plot);   // velo suave: se ve el fondo y las barras siguen destacando
     g.setFont (11.f);
     for (int db = -50; db <= 0; db += 5)
     {
@@ -146,13 +164,13 @@ void TitMeterEditor::hbar (juce::Graphics& g, juce::Rectangle<int> r, float v, f
     g.setColour (juce::Colours::white); g.drawText (txt, bar, juce::Justification::centred);
 }
 
-void TitMeterEditor::drawDrawer (juce::Graphics& g, juce::Rectangle<int> a)
+void TitMeterEditor::drawDrawer (juce::Graphics& g, juce::Rectangle<int>)
 {
-    a.removeFromTop (30); a = a.reduced (8, 0);
+    auto a = statsArea;
     const float lufs = lufsView == 0 ? proc.momentary.load() : lufsView == 1 ? proc.shortTerm.load() : proc.integrated.load();
-    auto row = [&] { auto r = a.removeFromTop (34); a.removeFromTop (4); return r; };
+    auto row = [&] { auto r = a.removeFromTop (28); a.removeFromTop (2); return r; };
     hbar (g, row(), lufs, -40.f, 0.f, kBlue, lufsView == 0 ? "LUFS M" : lufsView == 1 ? "LUFS S" : "LUFS I", lufs > -100.f ? juce::String (lufs, 1) : "-inf");
-    { auto r = row (); g.setColour (juce::Colours::white); g.setFont (12.f); g.drawText ("LRA " + juce::String (proc.lra.load(), 1) + " LU        DR " + juce::String (proc.dr.load(), 1) + " dB", r, juce::Justification::centredLeft); }
+    { auto r = row (); g.setColour (juce::Colours::white); g.setFont (12.f); g.drawText ("LRA " + juce::String (proc.lra.load(), 1) + " LU    DR " + juce::String (proc.dr.load(), 1) + " dB", r, juce::Justification::centredLeft); }
     const float rms = proc.rmsDb.load();
     hbar (g, row(), rms, -40.f, 0.f, kBlue, "RMS", rms > -100.f ? juce::String (rms, 1) + " dB" : "-inf");
     const float pk = proc.peakDb.load();
@@ -163,8 +181,11 @@ void TitMeterEditor::drawDrawer (juce::Graphics& g, juce::Rectangle<int> a)
     hbar (g, row(), co, -1.f, 1.f, kBlue, "CORRELATION", juce::String (co, 2), 0.f);
     const float pn = proc.pan.load();
     hbar (g, row(), pn, -1.f, 1.f, kBlue, "PAN  L - R", juce::String (pn, 2), 0.f);
-    // goniometro
-    auto gr = a.removeFromTop (juce::jmin (a.getHeight(), a.getWidth())).reduced (6); gr = gr.withSizeKeepingCentre (juce::jmin (gr.getWidth(), gr.getHeight()), juce::jmin (gr.getWidth(), gr.getHeight()));
+}
+
+void TitMeterEditor::drawGonio (juce::Graphics& g, juce::Rectangle<int> area)
+{
+    auto gr = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), area.getHeight()), juce::jmin (area.getWidth(), area.getHeight()));
     g.setColour (juce::Colour (0x44ffffff)); g.drawRect (gr); g.drawLine ((float) gr.getX(), (float) gr.getBottom(), (float) gr.getRight(), (float) gr.getY(), 0.5f); g.drawLine ((float) gr.getX(), (float) gr.getY(), (float) gr.getRight(), (float) gr.getBottom(), 0.5f);
     g.setColour (kPink.withAlpha (0.8f));
     const float cx = gr.getCentreX(), cy = gr.getCentreY(), sc = gr.getWidth() * 0.5f / 1.4142f;   // L=R=fondo de escala llega justo al borde
