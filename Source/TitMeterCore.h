@@ -149,7 +149,9 @@ public:
             const double lo=std::max(0.0,std::min(1.0,std::log2(150.0/fc)/1.0));                                   // y -4,5 dB en graves (<100 Hz)
             const double hf=std::max(0.0,std::min(1.0,std::log2(fc/8500.0)/0.246));                                // -2,4 dB: empieza en 8,5 kHz y llega completo en 10 kHz
             const double mid=std::max(0.0,std::min(1.0,std::log2(fc/700.0)/0.8))*std::max(0.0,std::min(1.0,1.0-std::log2(fc/3500.0)/0.5));   // +1,4 dB entre 1 y 4 kHz (medido: ahi la referencia marcaba algo mas)
-            const double tl=1.0+(std::pow(10.0,(4.6*tr-6.5*lo-2.4*hf+1.4*mid)/20.0)-1.0)*w;
+            const double up5=std::max(0.0,std::min(1.0,std::log2(fc/3900.0)/0.25))*std::max(0.0,std::min(1.0,1.0-std::log2(fc/8000.0)/0.17));
+            // -2,8 dB entre 4,5 y 8 kHz en lo no tonal (medido: ahi la referencia marca ~3 dB menos)
+            const double tl=1.0+(std::pow(10.0,(4.6*tr-6.5*lo-2.4*hf+1.4*mid-2.8*up5)/20.0)-1.0)*w;
             gv[b]=g*tl; wv[b]=w; }
         // la subida se suaviza entre bandas vecinas: sin saltos de barra a barra (que "se descontrole")
         wlast=wv;
