@@ -164,6 +164,8 @@ void TitMeterEditor::drawDrawer (juce::Graphics& g, juce::Rectangle<int> a)
     auto gr = a.removeFromTop (juce::jmin (a.getHeight(), a.getWidth())).reduced (6); gr = gr.withSizeKeepingCentre (juce::jmin (gr.getWidth(), gr.getHeight()), juce::jmin (gr.getWidth(), gr.getHeight()));
     g.setColour (juce::Colour (0x44ffffff)); g.drawRect (gr); g.drawLine ((float) gr.getX(), (float) gr.getBottom(), (float) gr.getRight(), (float) gr.getY(), 0.5f); g.drawLine ((float) gr.getX(), (float) gr.getY(), (float) gr.getRight(), (float) gr.getBottom(), 0.5f);
     g.setColour (kPink.withAlpha (0.8f));
-    const float cx = gr.getCentreX(), cy = gr.getCentreY(), sc = gr.getWidth() * 0.5f;
+    const float cx = gr.getCentreX(), cy = gr.getCentreY(), sc = gr.getWidth() * 0.5f / 1.4142f;   // L=R=fondo de escala llega justo al borde
+    g.saveState(); g.reduceClipRegion (gr);
     for (size_t i = 0; i < goL.size(); ++i) { const float l = goL[i], r = goR[i]; const float m = (l + r) * 0.7071f, s = (l - r) * 0.7071f; g.fillRect (cx + s * sc, cy - m * sc, 1.5f, 1.5f); }
+    g.restoreState();
 }
