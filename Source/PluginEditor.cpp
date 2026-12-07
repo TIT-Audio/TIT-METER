@@ -37,6 +37,7 @@ TitMeterEditor::TitMeterEditor (TitMeterProcessor& p) : AudioProcessorEditor (p)
     specSolid = TitMeterProcessor::settingInt ("specSolid", 1) != 0;
     barAlphaPct = juce::jlimit (5, 100, TitMeterProcessor::settingInt ("barAlpha", 65));
     specCol = juce::Colour ((juce::uint32) TitMeterProcessor::settingInt ("specColour", (int) 0xff3aa0ff)).withAlpha ((juce::uint8) 255);
+    gonioCol = juce::Colour ((juce::uint32) TitMeterProcessor::settingInt ("gonioColour", (int) 0xffff2fb0)).withAlpha ((juce::uint8) 255);
     applyLimits();
     setSize (juce::jlimit (minWidth(), 2400, proc.editorWidth), juce::jlimit (320, 1400, proc.editorHeight));
     fallDbPerSec = juce::jlimit (1, 600, TitMeterProcessor::settingInt ("fall", 17)); if (fallDbPerSec != 68 && fallDbPerSec != 34) fallDbPerSec = 17;
@@ -80,6 +81,9 @@ void TitMeterEditor::showSettings()
     m.addSeparator (); m.addSectionHeader ("Color de las barras del panel (derecha)");
     for (int i = 0; i < 8; ++i) m.addColouredItem (20 + i, cols[i].n, juce::Colour (cols[i].c), true, barCol.getARGB() == juce::Colour (cols[i].c).getARGB());
     m.addItem (30, "Otro color...");
+    m.addSeparator (); m.addSectionHeader ("Color del goniometro (XY)");
+    for (int i = 0; i < 8; ++i) m.addColouredItem (70 + i, cols[i].n, juce::Colour (cols[i].c), true, gonioCol.getARGB() == juce::Colour (cols[i].c).getARGB());
+    m.addItem (78, "Otro color...");
     m.addSeparator (); m.addSectionHeader ("Arranque de instancias nuevas");
     m.addItem (5, "Analizador: barritas", true, TitMeterProcessor::settingInt ("analyzer", 0) == 0); m.addItem (6, "Analizador: FFT", true, TitMeterProcessor::settingInt ("analyzer", 0) == 1);
     m.addItem (7, "Panel derecho: desplegado", true, TitMeterProcessor::settingInt ("drawer", 0) != 0); m.addItem (8, "Panel derecho: oculto", true, TitMeterProcessor::settingInt ("drawer", 0) == 0);
@@ -97,6 +101,13 @@ void TitMeterEditor::showSettings()
         {
             juce::Component::SafePointer<TitMeterEditor> sp (this);
             auto box = std::make_unique<TitAlphaBox> (barAlphaPct, [sp] (int v) { if (sp != nullptr) { sp->barAlphaPct = v; TitMeterProcessor::setSettingInt ("barAlpha", v); sp->repaint(); } });
+            juce::CallOutBox::launchAsynchronously (std::move (box), settings.getScreenBounds(), nullptr);
+        }
+        if (r >= 70 && r < 78) { gonioCol = juce::Colour (cols[r - 70].c); TitMeterProcessor::setSettingInt ("gonioColour", (int) gonioCol.getARGB()); repaint(); }
+        if (r == 78)
+        {
+            juce::Component::SafePointer<TitMeterEditor> sp (this);
+            auto box = std::make_unique<TitColourBox> (gonioCol, [sp] (juce::Colour c) { if (sp != nullptr) { sp->gonioCol = c; TitMeterProcessor::setSettingInt ("gonioColour", (int) c.getARGB()); sp->repaint(); } });
             juce::CallOutBox::launchAsynchronously (std::move (box), settings.getScreenBounds(), nullptr);
         }
         if (r == 49) { specSolid = false; TitMeterProcessor::setSettingInt ("specSolid", 0); repaint(); }
@@ -250,7 +261,7 @@ void TitMeterEditor::drawGonio (juce::Graphics& g, juce::Rectangle<int> area)
 {
     auto gr = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), area.getHeight()), juce::jmin (area.getWidth(), area.getHeight()));
     g.setColour (juce::Colour (0x44ffffff)); g.drawRect (gr); g.drawLine ((float) gr.getX(), (float) gr.getBottom(), (float) gr.getRight(), (float) gr.getY(), 0.5f); g.drawLine ((float) gr.getX(), (float) gr.getY(), (float) gr.getRight(), (float) gr.getBottom(), 0.5f);
-    g.setColour (kPink.withAlpha (0.8f));
+    g.setColour (gonioCol.withAlpha (0.8f));
     const float cx = gr.getCentreX(), cy = gr.getCentreY(), sc = gr.getWidth() * 0.5f / 1.4142f;   // L=R=fondo de escala llega justo al borde
     g.saveState(); g.reduceClipRegion (gr);
     for (size_t i = 0; i < goL.size(); ++i) { const float l = goL[i], r = goR[i]; const float m = (l + r) * 0.7071f, s = (l - r) * 0.7071f; g.fillRect (cx + s * sc, cy - m * sc, 1.5f, 1.5f); }

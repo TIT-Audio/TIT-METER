@@ -22,7 +22,7 @@ private:
     titmeter::Spectrum spec, specR;
     double specFs = 0;
     bool fftMode = false, drawerOn = false, gonioOn = true, gonioShown = false, specSolid = true;
-    juce::Colour barCol { 0xff3aa0ff }, specCol { 0xff3aa0ff };
+    juce::Colour barCol { 0xff3aa0ff }, specCol { 0xff3aa0ff }, gonioCol { 0xffff2fb0 };
     int barAlphaPct = 65;   // opacidad de las barritas RTA (%)
     int fallDbPerSec = 17;   // velocidad de caida de las barras (dB/s)
     int lufsView = 0;   // 0 momentaneo, 1 corto, 2 integrado
