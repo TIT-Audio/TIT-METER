@@ -100,7 +100,12 @@ public:
             amp[b]=std::max(std::sqrt(ps)*g, std::sqrt(pk3)); }
     }
     void setFromAmps(const std::vector<double>& m,float fallDb=1.5f){
-        for(size_t b=0;b<bars.size()&&b<m.size();++b){ float db=m[b]>1e-9?(float)(20.0*std::log10(m[b])):-120.f; bars[b]=db; smooth[b]=std::max(db,smooth[b]-fallDb); } }
+        // Ensanchamiento medido en el vecindario: cada barra aporta a sus vecinas (+1: -15,5 dB, -1: -21 dB, +2: -35 dB, -2: -40 dB)
+        static const int   ks[4]={1,-1,2,-2}; static const double kd[4]={15.5,21.0,35.0,40.0};
+        const int n=(int)std::min(bars.size(),m.size());
+        for(int b=0;b<n;++b){ double v=m[b];
+            for(int q=0;q<4;++q){ int j=b-ks[q]; if(j>=0&&j<n) v=std::max(v,m[j]*std::pow(10.0,-kd[q]/20.0)); }
+            float db=v>1e-9?(float)(20.0*std::log10(v)):-120.f; bars[b]=db; smooth[b]=std::max(db,smooth[b]-fallDb); } }
     void compute(float fallDb=1.5f){ computeAmp(); setFromAmps(amp,fallDb); }
     std::vector<double> amp;
     std::vector<float> bars, smooth; std::vector<double> edges;
