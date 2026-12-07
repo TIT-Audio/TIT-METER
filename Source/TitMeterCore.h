@@ -11,7 +11,7 @@
 #define SMOOTHA 0.17
 #endif
 #ifndef HFFALL
-#define HFFALL 2.0
+#define HFFALL 1.0
 #endif
 namespace titmeter {
 
