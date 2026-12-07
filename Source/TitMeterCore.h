@@ -89,14 +89,22 @@ public:
     void computeAmp(){
         std::vector<std::complex<double>> a(kFft); for(int i=0;i<kFft;++i) a[i]={buf[(pos+i)%kFft]*win[i],0.0}; fft(a);
         std::vector<double> p(kFft/2+1); for(int k=0;k<=kFft/2;++k){ double m=std::abs(a[k])*norm; p[k]=m*m; }
-        amp.assign(bars.size(),0.0);
-        for(size_t b=0;b<bars.size();++b){
+        const int nb=(int)bars.size(); amp.assign(nb,0.0);
+        std::vector<double> psv(nb,0.0), pk3v(nb,0.0);
+        for(int b=0;b<nb;++b){
             int k0=(int)std::ceil(edges[b]*kFft/fs), k1=(int)std::ceil(edges[b+1]*kFft/fs)-1; if(k0<1) k0=1;
-            double sum=0, pk3=0; 
+            double sum=0, pk3=0;
             if(k1<k0){ int kn=std::max(1,(int)std::lround(0.5*(edges[b]+edges[b+1])*kFft/fs)); k0=k1=kn; }
             for(int k=k0;k<=k1&&k<kFft/2;++k){ sum+=p[k]; double t=(p[k-1]+p[k]+p[k+1])/1.5; if(t>pk3) pk3=t; }
-            // ruido (energia repartida en muchos bins) sube unos 6 dB sobre la potencia (lectura instantanea) como el medidor profesional; tonos (energia concentrada) quedan exactos
-            double ps=sum/1.5, conc=ps>1e-30?std::min(1.0,pk3/ps):1.0; double g=1.0+1.07*(1.0-conc);
+            psv[b]=sum/1.5; pk3v[b]=pk3; }
+        for(int b=0;b<nb;++b){
+            // ruido (energia repartida en muchos bins Y en muchas bandas) sube unos 6 dB sobre la potencia como el medidor de referencia;
+            // tonos y barridos (energia concentrada en pocas bandas) quedan exactos
+            double ps=psv[b], pk3=pk3v[b], conc=ps>1e-30?std::min(1.0,pk3/ps):1.0;
+            double far=0; int nf=0; for(int d=3;d<=5;++d){ if(b-d>=0){ far+=psv[b-d]; ++nf; } if(b+d<nb){ far+=psv[b+d]; ++nf; } }
+            far=nf>0?far/nf:0.0; double isoDb=10.0*std::log10((ps+1e-30)/(far+1e-30));
+            double w=std::max(0.0,std::min(1.0,(25.0-isoDb)/10.0));
+            double g=1.0+1.07*(1.0-conc)*w;
             amp[b]=std::max(std::sqrt(ps)*g, std::sqrt(pk3)); }
     }
     void setFromAmps(const std::vector<double>& m,float fallDb=1.5f){
