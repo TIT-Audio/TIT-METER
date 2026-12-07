@@ -38,6 +38,7 @@ public:
     juce::AbstractFifo fifo { 65536 }; std::vector<float> fifoBuf = std::vector<float> (65536), fifoBufR = std::vector<float> (65536);
     juce::AbstractFifo gfifo { 8192 }; std::vector<float> gL = std::vector<float> (8192), gR = std::vector<float> (8192);   // goniometro
     int editorWidth = 980, editorHeight = 560;   // tamano de ventana recordado
+    int drawerState = -1;                        // panel derecho: -1 = sin elegir (usa el ajuste de arranque), 0 = oculto, 1 = desplegado (por instancia; sobrevive al cerrar la ventana)
     juce::String analyzerMode;                   // "bars" o "fft" (por instancia)
 
 private:

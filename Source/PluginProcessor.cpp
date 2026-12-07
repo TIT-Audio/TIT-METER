@@ -68,7 +68,7 @@ void TitMeterProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuf
 
 juce::AudioProcessorEditor* TitMeterProcessor::createEditor() { return new TitMeterEditor (*this); }
 void TitMeterProcessor::getStateInformation (juce::MemoryBlock& d)
-{ juce::XmlElement x ("TITMETER"); x.setAttribute ("w", editorWidth); x.setAttribute ("h", editorHeight); x.setAttribute ("mode", analyzerMode); copyXmlToBinary (x, d); }
+{ juce::XmlElement x ("TITMETER"); x.setAttribute ("w", editorWidth); x.setAttribute ("h", editorHeight); x.setAttribute ("mode", analyzerMode); x.setAttribute ("drawer", drawerState); copyXmlToBinary (x, d); }
 void TitMeterProcessor::setStateInformation (const void* d, int s)
-{ if (auto x = getXmlFromBinary (d, s)) { editorWidth = x->getIntAttribute ("w", 980); editorHeight = x->getIntAttribute ("h", 560); analyzerMode = x->getStringAttribute ("mode"); } }
+{ if (auto x = getXmlFromBinary (d, s)) { editorWidth = x->getIntAttribute ("w", 980); editorHeight = x->getIntAttribute ("h", 560); analyzerMode = x->getStringAttribute ("mode"); drawerState = x->getIntAttribute ("drawer", -1); } }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new TitMeterProcessor(); }

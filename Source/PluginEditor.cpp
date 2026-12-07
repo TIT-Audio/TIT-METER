@@ -31,7 +31,7 @@ TitMeterEditor::TitMeterEditor (TitMeterProcessor& p) : AudioProcessorEditor (p)
 {
     setResizable (true, true);
     fftMode = (proc.analyzerMode.isNotEmpty() ? proc.analyzerMode == "fft" : TitMeterProcessor::settingInt ("analyzer", 0) == 1);
-    drawerOn = TitMeterProcessor::settingInt ("drawer", 0) != 0;
+    drawerOn = proc.drawerState >= 0 ? proc.drawerState != 0 : TitMeterProcessor::settingInt ("drawer", 0) != 0;
     gonioOn = TitMeterProcessor::settingInt ("gonio", 1) != 0;
     barCol = juce::Colour ((juce::uint32) TitMeterProcessor::settingInt ("barColour", (int) 0xff3aa0ff)).withAlpha ((juce::uint8) 255);
     specSolid = TitMeterProcessor::settingInt ("specSolid", 1) != 0;
@@ -42,7 +42,7 @@ TitMeterEditor::TitMeterEditor (TitMeterProcessor& p) : AudioProcessorEditor (p)
     setSize (juce::jlimit (minWidth(), 2400, proc.editorWidth), juce::jlimit (320, 1400, proc.editorHeight));
     fallDbPerSec = juce::jlimit (1, 600, TitMeterProcessor::settingInt ("fall", 17)); if (fallDbPerSec != 68 && fallDbPerSec != 34) fallDbPerSec = 17;
     addAndMakeVisible (settings); settings.onClick = [this] { showSettings(); };
-    addAndMakeVisible (drawerBtn); drawerBtn.onClick = [this] { drawerOn = ! drawerOn; drawerBtn.setButtonText (drawerOn ? ">>" : "<<"); applyLimits(); if (getWidth() < minWidth()) setSize (minWidth(), getHeight()); resized(); repaint(); };
+    addAndMakeVisible (drawerBtn); drawerBtn.onClick = [this] { drawerOn = ! drawerOn; proc.drawerState = drawerOn ? 1 : 0; drawerBtn.setButtonText (drawerOn ? ">>" : "<<"); applyLimits(); if (getWidth() < minWidth()) setSize (minWidth(), getHeight()); resized(); repaint(); };
     drawerBtn.setButtonText (drawerOn ? ">>" : "<<");
     addAndMakeVisible (gonioBtn); gonioBtn.setClickingTogglesState (true); gonioBtn.setToggleState (gonioOn, juce::dontSendNotification);
     gonioBtn.onClick = [this] { gonioOn = gonioBtn.getToggleState(); TitMeterProcessor::setSettingInt ("gonio", gonioOn ? 1 : 0); resized(); repaint(); };
