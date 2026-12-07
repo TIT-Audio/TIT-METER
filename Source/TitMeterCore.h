@@ -117,7 +117,7 @@ public:
             double g=1.0+1.07*w*((1.0-rel)+rel*(1.0-cn));
             const double fc=std::sqrt(edges[b]*edges[b+1]), tr=std::max(0.0,std::min(1.0,std::log2(fc/500.0)/3.3));   // +5,3 dB a partir de 5 kHz en lo no tonal (medido contra la referencia con musica)
             const double lo=std::max(0.0,std::min(1.0,std::log2(300.0/fc)/2.2));                                   // y -4,5 dB en graves (<100 Hz)
-            const double tl=1.0+(std::pow(10.0,(5.3*tr-4.5*lo)/20.0)-1.0)*w;
+            const double tl=1.0+(std::pow(10.0,(5.3*tr-4.5*lo+1.5*std::max(0.0,std::min(1.0,std::log2(fc/100.0))))/20.0)-1.0)*w;
             amp[b]=std::max(std::sqrt(ps)*g*tl, std::sqrt(pk3)); }
     }
     void setFromAmps(const std::vector<double>& m,float fallDb=1.5f){
