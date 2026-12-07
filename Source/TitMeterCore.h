@@ -7,6 +7,9 @@
 #include <cstring>
 #include <deque>
 
+#ifndef HFFALL
+#define HFFALL 2.0
+#endif
 namespace titmeter {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -112,9 +115,9 @@ public:
             const double M=(double)nbin[b], c0=std::min(1.0,3.0/M), cn=M>3.0?std::max(0.0,(conc-c0)/(1.0-c0)):1.0;   // concentracion normalizada: ruido 0, tono 1
             const double rel=std::max(0.0,std::min(1.0,(M-3.0)/5.0));                                          // pocas bins: no fiable -> solo aislamiento
             double g=1.0+1.07*w*((1.0-rel)+rel*(1.0-cn));
-            const double fc=std::sqrt(edges[b]*edges[b+1]), tr=std::max(0.0,std::min(1.0,std::log2(fc/500.0)/3.3));   // +3,5 dB a partir de 5 kHz en lo no tonal (medido contra la referencia con musica)
+            const double fc=std::sqrt(edges[b]*edges[b+1]), tr=std::max(0.0,std::min(1.0,std::log2(fc/500.0)/3.3));   // +5,3 dB a partir de 5 kHz en lo no tonal (medido contra la referencia con musica)
             const double lo=std::max(0.0,std::min(1.0,std::log2(300.0/fc)/2.2));                                   // y -4,5 dB en graves (<100 Hz)
-            const double tl=1.0+(std::pow(10.0,(3.5*tr-4.5*lo)/20.0)-1.0)*w;
+            const double tl=1.0+(std::pow(10.0,(5.3*tr-4.5*lo)/20.0)-1.0)*w;
             amp[b]=std::max(std::sqrt(ps)*g*tl, std::sqrt(pk3)); }
     }
     void setFromAmps(const std::vector<double>& m,float fallDb=1.5f){
@@ -123,7 +126,10 @@ public:
         const int n=(int)std::min(bars.size(),m.size());
         for(int b=0;b<n;++b){ double v=m[b];
             for(int q=0;q<4;++q){ int j=b-ks[q]; if(j>=0&&j<n) v=std::max(v,m[j]*std::pow(10.0,-kd[q]/20.0)); }
-            float db=v>1e-9?(float)(20.0*std::log10(v)):-120.f; bars[b]=db; smooth[b]=std::max(db,smooth[b]-fallDb); } }
+            float db=v>1e-9?(float)(20.0*std::log10(v)):-120.f; bars[b]=db;
+            // los agudos caen mas rapido que los graves (reaccionan antes): x1 hasta 500 Hz, x HFFALL a partir de 2 kHz
+            const double fc=std::sqrt(edges[b]*edges[b+1]), rr=std::max(0.0,std::min(1.0,std::log2(fc/500.0)/2.0));
+            smooth[b]=std::max(db,smooth[b]-fallDb*(float)(1.0+(HFFALL-1.0)*rr)); } }
     void compute(float fallDb=1.5f){ computeAmp(); setFromAmps(amp,fallDb); }
     std::vector<double> amp;
     std::vector<float> bars, smooth; std::vector<double> edges;
