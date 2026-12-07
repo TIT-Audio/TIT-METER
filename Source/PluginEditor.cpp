@@ -21,7 +21,8 @@ TitMeterEditor::TitMeterEditor (TitMeterProcessor& p) : AudioProcessorEditor (p)
     drawerOn = TitMeterProcessor::settingInt ("drawer", 0) != 0;
     gonioOn = TitMeterProcessor::settingInt ("gonio", 1) != 0;
     barCol = juce::Colour ((juce::uint32) TitMeterProcessor::settingInt ("barColour", (int) 0xff3aa0ff)).withAlpha ((juce::uint8) 255);
-    specSame = TitMeterProcessor::settingInt ("specSame", 0) != 0;
+    specSolid = TitMeterProcessor::settingInt ("specSolid", 0) != 0;
+    specCol = juce::Colour ((juce::uint32) TitMeterProcessor::settingInt ("specColour", (int) 0xff3aa0ff)).withAlpha ((juce::uint8) 255);
     applyLimits();
     setSize (juce::jlimit (minWidth(), 2400, proc.editorWidth), juce::jlimit (320, 1400, proc.editorHeight));
     fallDbPerSec = juce::jlimit (1, 600, TitMeterProcessor::settingInt ("fall", 17)); if (fallDbPerSec != 68 && fallDbPerSec != 34) fallDbPerSec = 17;
@@ -54,11 +55,14 @@ void TitMeterEditor::showSettings()
     m.addSeparator (); m.addSectionHeader ("Release (caida de las barras)");
     m.addItem (9, "Release 250 ms", true, fallDbPerSec == 68); m.addItem (10, "Release 500 ms", true, fallDbPerSec == 34);
     m.addItem (11, "Release 1000 ms", true, fallDbPerSec == 17);
-    m.addSeparator (); m.addSectionHeader ("Color de las barritas");
     static const struct { const char* n; juce::uint32 c; } cols[] = { { "Azul", 0xff3aa0ff }, { "Cian", 0xff22d3ee }, { "Verde", 0xff3ddc84 }, { "Amarillo", 0xffffd23f }, { "Naranja", 0xffff8c2a }, { "Rojo", 0xffff4d4d }, { "Rosa", 0xffff2fb0 }, { "Blanco", 0xffe8e8e8 } };
+    m.addSeparator (); m.addSectionHeader ("Color de las barras del analizador (izquierda)");
+    m.addItem (49, "Degradado azul-rosa (original)", true, ! specSolid);
+    for (int i = 0; i < 8; ++i) m.addColouredItem (40 + i, cols[i].n, juce::Colour (cols[i].c), true, specSolid && specCol.getARGB() == juce::Colour (cols[i].c).getARGB());
+    m.addItem (48, "Otro color...");
+    m.addSeparator (); m.addSectionHeader ("Color de las barras del panel (derecha)");
     for (int i = 0; i < 8; ++i) m.addColouredItem (20 + i, cols[i].n, juce::Colour (cols[i].c), true, barCol.getARGB() == juce::Colour (cols[i].c).getARGB());
     m.addItem (30, "Otro color...");
-    m.addItem (31, "El analizador usa este color", true, specSame);
     m.addSeparator (); m.addSectionHeader ("Arranque de instancias nuevas");
     m.addItem (5, "Analizador: barritas", true, TitMeterProcessor::settingInt ("analyzer", 0) == 0); m.addItem (6, "Analizador: FFT", true, TitMeterProcessor::settingInt ("analyzer", 0) == 1);
     m.addItem (7, "Panel derecho: desplegado", true, TitMeterProcessor::settingInt ("drawer", 0) != 0); m.addItem (8, "Panel derecho: oculto", true, TitMeterProcessor::settingInt ("drawer", 0) == 0);
@@ -70,7 +74,14 @@ void TitMeterEditor::showSettings()
         if (r >= 9 && r <= 11) { static const int v[3] = { 68, 34, 17 }; fallDbPerSec = v[r - 9]; TitMeterProcessor::setSettingInt ("fall", fallDbPerSec); }
         if (r == 7 || r == 8) TitMeterProcessor::setSettingInt ("drawer", r == 7 ? 1 : 0);
         if (r >= 20 && r < 28) { barCol = juce::Colour (cols[r - 20].c); TitMeterProcessor::setSettingInt ("barColour", (int) barCol.getARGB()); repaint(); }
-        if (r == 31) { specSame = ! specSame; TitMeterProcessor::setSettingInt ("specSame", specSame ? 1 : 0); repaint(); }
+        if (r >= 40 && r < 48) { specCol = juce::Colour (cols[r - 40].c); specSolid = true; TitMeterProcessor::setSettingInt ("specColour", (int) specCol.getARGB()); TitMeterProcessor::setSettingInt ("specSolid", 1); repaint(); }
+        if (r == 49) { specSolid = false; TitMeterProcessor::setSettingInt ("specSolid", 0); repaint(); }
+        if (r == 48)
+        {
+            juce::Component::SafePointer<TitMeterEditor> sp (this);
+            auto box = std::make_unique<TitColourBox> (specCol, [sp] (juce::Colour c) { if (sp != nullptr) { sp->specCol = c; sp->specSolid = true; TitMeterProcessor::setSettingInt ("specColour", (int) c.getARGB()); TitMeterProcessor::setSettingInt ("specSolid", 1); sp->repaint(); } });
+            juce::CallOutBox::launchAsynchronously (std::move (box), settings.getScreenBounds(), nullptr);
+        }
         if (r == 30)
         {
             juce::Component::SafePointer<TitMeterEditor> sp (this);
@@ -162,7 +173,7 @@ void TitMeterEditor::drawBars (juce::Graphics& g, juce::Rectangle<int> a)
         juce::Path p; bool first = true;
         for (int i = 0; i < nb; ++i) { const double fc = std::sqrt (spec.edges[(size_t) i] * spec.edges[(size_t) i + 1]); const float x = xOf (fc), y = yOf (spec.smooth[(size_t) i]); if (first) { p.startNewSubPath (x, y); first = false; } else p.lineTo (x, y); }
         juce::Path fill (p); fill.lineTo (xOf (std::sqrt (spec.edges[(size_t) nb - 1] * spec.edges[(size_t) nb])), (float) plot.getBottom()); fill.lineTo (xOf (std::sqrt (spec.edges[0] * spec.edges[1])), (float) plot.getBottom()); fill.closeSubPath ();
-        g.setColour (kPink.withAlpha (0.25f)); g.fillPath (fill); g.setColour (kPink); g.strokePath (p, juce::PathStrokeType (1.6f));
+        const auto lc = specSolid ? specCol : kPink; g.setColour (lc.withAlpha (0.25f)); g.fillPath (fill); g.setColour (lc); g.strokePath (p, juce::PathStrokeType (1.6f));
     }
     else
     {
@@ -171,7 +182,7 @@ void TitMeterEditor::drawBars (juce::Graphics& g, juce::Rectangle<int> a)
             if (spec.edges[(size_t) i + 1] <= fmin || spec.edges[(size_t) i] >= fmaxv) continue;
             const float x0 = xOf (spec.edges[(size_t) i]), x1 = xOf (spec.edges[(size_t) i + 1]); const float y = yOf (spec.smooth[(size_t) i]);
             const float lv = juce::jlimit (0.f, 1.f, (spec.smooth[(size_t) i] + 50.f) / 50.f);
-            const auto col = specSame ? barCol.darker (0.45f).interpolatedWith (barCol.brighter (0.3f), lv) : kBlue.interpolatedWith (kPink, lv).brighter (0.35f);
+            const auto col = specSolid ? specCol.darker (0.45f).interpolatedWith (specCol.brighter (0.3f), lv) : kBlue.interpolatedWith (kPink, lv).brighter (0.35f);
             const float bw = juce::jmax (1.f, x1 - x0 - 1.f), bh = (float) plot.getBottom() - y;
             g.setColour (col.withAlpha (0.28f)); g.fillRect (x0 - 1.f, y - 2.f, bw + 3.f, bh + 2.f);          // halo
             g.setColour (col); g.fillRect (x0 + 0.5f, y, bw, bh);                                               // barra opaca

@@ -21,8 +21,8 @@ private:
     juce::Image bg;
     titmeter::Spectrum spec, specR;
     double specFs = 0;
-    bool fftMode = false, drawerOn = false, gonioOn = true, gonioShown = false, specSame = false;
-    juce::Colour barCol { 0xff3aa0ff };
+    bool fftMode = false, drawerOn = false, gonioOn = true, gonioShown = false, specSolid = false;
+    juce::Colour barCol { 0xff3aa0ff }, specCol { 0xff3aa0ff };
     int fallDbPerSec = 17;   // velocidad de caida de las barras (dB/s)
     int lufsView = 0;   // 0 momentaneo, 1 corto, 2 integrado
     juce::TextButton settings { "..." }, drawerBtn { ">>" }, resetBtn { "Reset" }, gonioBtn { "XY" };
