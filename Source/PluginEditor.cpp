@@ -9,7 +9,7 @@ TitMeterEditor::TitMeterEditor (TitMeterProcessor& p) : AudioProcessorEditor (p)
     setSize (juce::jlimit (520, 2400, proc.editorWidth), juce::jlimit (320, 1400, proc.editorHeight));
     fftMode = (proc.analyzerMode.isNotEmpty() ? proc.analyzerMode == "fft" : TitMeterProcessor::settingInt ("analyzer", 0) == 1);
     drawerOn = TitMeterProcessor::settingInt ("drawer", 0) != 0;
-    fallDbPerSec = juce::jlimit (1, 600, TitMeterProcessor::settingInt ("fall", 20));
+    fallDbPerSec = juce::jlimit (1, 600, TitMeterProcessor::settingInt ("fall", 12));
     addAndMakeVisible (settings); settings.onClick = [this] { showSettings(); };
     addAndMakeVisible (drawerBtn); drawerBtn.onClick = [this] { drawerOn = ! drawerOn; drawerBtn.setButtonText (drawerOn ? ">>" : "<<"); resized(); repaint(); };
     drawerBtn.setButtonText (drawerOn ? ">>" : "<<");
@@ -35,8 +35,8 @@ void TitMeterEditor::showSettings()
     m.addSeparator (); m.addSectionHeader ("Analizador");
     m.addItem (3, "Barritas", true, ! fftMode); m.addItem (4, "FFT (curva)", true, fftMode);
     m.addSeparator (); m.addSectionHeader ("Velocidad de caida de las barras");
-    m.addItem (9, "Lenta (3 dB/s)", true, fallDbPerSec == 3); m.addItem (10, "Normal (20 dB/s)", true, fallDbPerSec == 20);
-    m.addItem (11, "Rapida (60 dB/s)", true, fallDbPerSec == 60); m.addItem (12, "Muy rapida (150 dB/s)", true, fallDbPerSec == 150);
+    m.addItem (9, "Lenta (3 dB/s)", true, fallDbPerSec == 3); m.addItem (10, "Normal (12 dB/s)", true, fallDbPerSec == 12);
+    m.addItem (11, "Rapida (30 dB/s)", true, fallDbPerSec == 30); m.addItem (12, "Muy rapida (100 dB/s)", true, fallDbPerSec == 100);
     m.addSeparator (); m.addSectionHeader ("Arranque de instancias nuevas");
     m.addItem (5, "Analizador: barritas", true, TitMeterProcessor::settingInt ("analyzer", 0) == 0); m.addItem (6, "Analizador: FFT", true, TitMeterProcessor::settingInt ("analyzer", 0) == 1);
     m.addItem (7, "Panel derecho: desplegado", true, TitMeterProcessor::settingInt ("drawer", 0) != 0); m.addItem (8, "Panel derecho: oculto", true, TitMeterProcessor::settingInt ("drawer", 0) == 0);
@@ -45,7 +45,7 @@ void TitMeterEditor::showSettings()
         if (r == 1 || r == 2) { TitMeterProcessor::setSettingInt ("background", r); loadBackground(); }
         if (r == 3 || r == 4) { fftMode = (r == 4); proc.analyzerMode = fftMode ? "fft" : "bars"; repaint(); }
         if (r == 5 || r == 6) TitMeterProcessor::setSettingInt ("analyzer", r - 5);
-        if (r >= 9 && r <= 12) { static const int v[4] = { 3, 20, 60, 150 }; fallDbPerSec = v[r - 9]; TitMeterProcessor::setSettingInt ("fall", fallDbPerSec); }
+        if (r >= 9 && r <= 12) { static const int v[4] = { 3, 12, 30, 100 }; fallDbPerSec = v[r - 9]; TitMeterProcessor::setSettingInt ("fall", fallDbPerSec); }
         if (r == 7 || r == 8) TitMeterProcessor::setSettingInt ("drawer", r == 7 ? 1 : 0);
     });
 }
@@ -65,7 +65,7 @@ void TitMeterEditor::timerCallback()
     for (int i = 0; i < za; ++i) { goL[(size_t) goPos] = proc.gL[(size_t) (a + i)]; goR[(size_t) goPos] = proc.gR[(size_t) (a + i)]; goPos = (goPos + 1) % (int) goL.size(); }
     for (int i = 0; i < zb; ++i) { goL[(size_t) goPos] = proc.gL[(size_t) (b + i)]; goR[(size_t) goPos] = proc.gR[(size_t) (b + i)]; goPos = (goPos + 1) % (int) goL.size(); }
     proc.gfifo.finishedRead (za + zb);
-    { const float fall = (float) fallDbPerSec / 30.0f; dispL = juce::jmax (proc.outL.load(), dispL - fall); dispR = juce::jmax (proc.outR.load(), dispR - fall); }
+    { const float fall = 20.0f / 30.0f; dispL = juce::jmax (proc.outL.load(), dispL - fall); dispR = juce::jmax (proc.outR.load(), dispR - fall); }
     repaint();
 }
 

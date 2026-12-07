@@ -112,7 +112,10 @@ public:
             const double M=(double)nbin[b], c0=std::min(1.0,3.0/M), cn=M>3.0?std::max(0.0,(conc-c0)/(1.0-c0)):1.0;   // concentracion normalizada: ruido 0, tono 1
             const double rel=std::max(0.0,std::min(1.0,(M-3.0)/5.0));                                          // pocas bins: no fiable -> solo aislamiento
             double g=1.0+1.07*w*((1.0-rel)+rel*(1.0-cn));
-            amp[b]=std::max(std::sqrt(ps)*g, std::sqrt(pk3)); }
+            const double fc=std::sqrt(edges[b]*edges[b+1]), tr=std::max(0.0,std::min(1.0,std::log2(fc/500.0)/3.3));   // +3,5 dB a partir de 5 kHz en lo no tonal (medido contra la referencia con musica)
+            const double lo=std::max(0.0,std::min(1.0,std::log2(300.0/fc)/2.2));                                   // y -4,5 dB en graves (<100 Hz)
+            const double tl=1.0+(std::pow(10.0,(3.5*tr-4.5*lo)/20.0)-1.0)*w;
+            amp[b]=std::max(std::sqrt(ps)*g*tl, std::sqrt(pk3)); }
     }
     void setFromAmps(const std::vector<double>& m,float fallDb=1.5f){
         // Ensanchamiento medido en el vecindario: cada barra aporta a sus vecinas (+1: -15,5 dB, -1: -21 dB, +2: -35 dB, -2: -40 dB)
