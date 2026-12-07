@@ -33,6 +33,7 @@ public:
     // lecturas (hilo de audio -> interfaz)
     std::atomic<float> momentary { -120.f }, shortTerm { -120.f }, integrated { -120.f }, lra { 0.f };
     std::atomic<float> dr { 0.f }, rmsDb { -120.f }, peakDb { -120.f }, truePeakDb { -120.f }, corr { 0.f }, pan { 0.f };
+    std::atomic<float> outL { -120.f }, outR { -120.f }, holdL { -120.f }, holdR { -120.f };   // salida L/R: pico del bloque y pico retenido (dB)
     std::atomic<double> sampleRate { 48000.0 };
     juce::AbstractFifo fifo { 65536 }; std::vector<float> fifoBuf = std::vector<float> (65536), fifoBufR = std::vector<float> (65536);
     juce::AbstractFifo gfifo { 8192 }; std::vector<float> gL = std::vector<float> (8192), gR = std::vector<float> (8192);   // goniometro

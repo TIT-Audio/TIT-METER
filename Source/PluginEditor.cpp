@@ -50,7 +50,7 @@ void TitMeterEditor::showSettings()
     });
 }
 
-void TitMeterEditor::mouseDown (const juce::MouseEvent& e) { if (barsArea.contains (e.getPosition()) && e.mods.isRightButtonDown()) showSettings(); }
+void TitMeterEditor::mouseDown (const juce::MouseEvent& e) { if (outArea.contains (e.getPosition()) && ! e.mods.isRightButtonDown()) { proc.holdL = proc.holdR = -120.f; return; } if (barsArea.contains (e.getPosition()) && e.mods.isRightButtonDown()) showSettings(); }
 
 void TitMeterEditor::timerCallback()
 {
@@ -65,6 +65,7 @@ void TitMeterEditor::timerCallback()
     for (int i = 0; i < za; ++i) { goL[(size_t) goPos] = proc.gL[(size_t) (a + i)]; goR[(size_t) goPos] = proc.gR[(size_t) (a + i)]; goPos = (goPos + 1) % (int) goL.size(); }
     for (int i = 0; i < zb; ++i) { goL[(size_t) goPos] = proc.gL[(size_t) (b + i)]; goR[(size_t) goPos] = proc.gR[(size_t) (b + i)]; goPos = (goPos + 1) % (int) goL.size(); }
     proc.gfifo.finishedRead (za + zb);
+    { const float fall = (float) fallDbPerSec / 30.0f; dispL = juce::jmax (proc.outL.load(), dispL - fall); dispR = juce::jmax (proc.outR.load(), dispR - fall); }
     repaint();
 }
 
@@ -75,6 +76,7 @@ void TitMeterEditor::resized()
     settings.setBounds (top.removeFromRight (34)); top.removeFromRight (6); drawerBtn.setBounds (top.removeFromRight (34));
     drawerArea = {};
     if (drawerOn) drawerArea = r.removeFromRight (juce::jlimit (230, 340, r.getWidth() / 3));
+    outArea = r.removeFromRight (78); r.removeFromRight (4);
     barsArea = r.reduced (4, 0);
     resetBtn.setVisible (drawerOn); lufsBox.setVisible (drawerOn);
     if (drawerOn) { resetBtn.setBounds (drawerArea.getX() + 6, drawerArea.getY() + 4, 56, 22); lufsBox.setBounds (drawerArea.getX() + 68, drawerArea.getY() + 4, drawerArea.getWidth() - 76, 22); }
@@ -86,6 +88,7 @@ void TitMeterEditor::paint (juce::Graphics& g)
     if (bg.isValid()) g.drawImage (bg, getLocalBounds().toFloat(), juce::RectanglePlacement::fillDestination);
     g.setColour (juce::Colour (0x88000000)); g.fillRect (barsArea);
     drawBars (g, barsArea);
+    g.setColour (juce::Colour (0x88000000)); g.fillRect (outArea); drawOut (g, outArea);
     if (drawerOn) { g.setColour (juce::Colour (0x99000000)); g.fillRect (drawerArea); drawDrawer (g, drawerArea); }
 }
 
@@ -168,4 +171,34 @@ void TitMeterEditor::drawDrawer (juce::Graphics& g, juce::Rectangle<int> a)
     g.saveState(); g.reduceClipRegion (gr);
     for (size_t i = 0; i < goL.size(); ++i) { const float l = goL[i], r = goR[i]; const float m = (l + r) * 0.7071f, s = (l - r) * 0.7071f; g.fillRect (cx + s * sc, cy - m * sc, 1.5f, 1.5f); }
     g.restoreState();
+}
+
+// Medidor de salida L/R: dos barras verticales (-60 a +3 dB) y encima el pico retenido (clic = reiniciar; Reset del panel tambien)
+void TitMeterEditor::drawOut (juce::Graphics& g, juce::Rectangle<int> a)
+{
+    a = a.reduced (6, 6);
+    g.setColour (juce::Colours::white.withAlpha (0.85f)); g.setFont (12.f); g.drawText ("OUT", a.removeFromTop (14), juce::Justification::centred);
+    auto numRow = a.removeFromTop (18); auto labRow = a.removeFromBottom (14);
+    const float hl = proc.holdL.load(), hr = proc.holdR.load();
+    auto num = [&] (juce::Rectangle<int> r, float h)
+    {
+        g.setColour (h > 0.f ? juce::Colour (0xffff5050) : juce::Colours::white); g.setFont (juce::Font (juce::FontOptions (13.f, juce::Font::bold)));
+        g.drawText (h > -100.f ? juce::String (h, 1) : "-inf", r, juce::Justification::centred);
+    };
+    const int w = a.getWidth() / 2;
+    auto cl = a.withWidth (w).reduced (4, 0), cr = a.withTrimmedLeft (w).reduced (4, 0);
+    num (numRow.withWidth (w), hl); num (numRow.withTrimmedLeft (w), hr);
+    g.setColour (juce::Colours::white.withAlpha (0.85f)); g.setFont (12.f);
+    g.drawText ("L", labRow.withWidth (w), juce::Justification::centred); g.drawText ("R", labRow.withTrimmedLeft (w), juce::Justification::centred);
+    auto bar = [&] (juce::Rectangle<int> r, float v, float hold)
+    {
+        g.setColour (juce::Colour (0x44ffffff)); g.drawRect (r);
+        const float lo = -60.f, hi = 3.f;
+        auto yOf = [&] (float db) { return r.getBottom() - r.getHeight() * juce::jlimit (0.f, 1.f, (db - lo) / (hi - lo)); };
+        const float y = yOf (v);
+        g.setColour (kBlue); g.fillRect ((float) r.getX() + 1.f, y, (float) r.getWidth() - 2.f, (float) r.getBottom() - 1.f - y);
+        g.setColour (juce::Colours::white.withAlpha (0.35f)); g.drawHorizontalLine ((int) yOf (0.f), (float) r.getX(), (float) r.getRight());
+        if (hold > -100.f) { g.setColour (juce::Colours::white.withAlpha (0.9f)); g.fillRect ((float) r.getX() + 1.f, yOf (hold) - 1.f, (float) r.getWidth() - 2.f, 2.f); }
+    };
+    bar (cl, dispL, hl); bar (cr, dispR, hr);
 }

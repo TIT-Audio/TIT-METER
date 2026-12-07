@@ -103,7 +103,7 @@ public:
             double ps=psv[b], pk3=pk3v[b], conc=ps>1e-30?std::min(1.0,pk3/ps):1.0;
             double far=0; int nf=0; for(int d=3;d<=5;++d){ if(b-d>=0){ far+=psv[b-d]; ++nf; } if(b+d<nb){ far+=psv[b+d]; ++nf; } }
             far=nf>0?far/nf:0.0; double isoDb=10.0*std::log10((ps+1e-30)/(far+1e-30));
-            double w=std::max(0.0,std::min(1.0,(25.0-isoDb)/10.0));
+            double w=std::max(0.0,std::min(1.0,(55.0-isoDb)/20.0));   // musica y ruido: subida completa; tono/barrido casi puros (>55 dB sobre el resto): nada
             double g=1.0+1.07*(1.0-conc)*w;
             amp[b]=std::max(std::sqrt(ps)*g, std::sqrt(pk3)); }
     }

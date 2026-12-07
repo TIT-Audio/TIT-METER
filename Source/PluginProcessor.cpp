@@ -32,13 +32,14 @@ void TitMeterProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuf
 {
     juce::ScopedNoDenormals nd;
     const int n = b.getNumSamples(), nc = b.getNumChannels();
-    if (resetFlag.exchange (false)) { loud.reset(); peakHold = tpHold = -120.f; }
+    if (resetFlag.exchange (false)) { loud.reset(); peakHold = tpHold = -120.f; holdL = holdR = -120.f; }
     const float* l = b.getReadPointer (0); const float* r = nc > 1 ? b.getReadPointer (1) : l;
     const float* ch[2] = { l, r };
     loud.process (ch, n);
-    float bp = 0.f, btp = 0.f;
+    float bp = 0.f, btp = 0.f, bl = 0.f, br = 0.f;
     for (int i = 0; i < n; ++i)
     {
+        bl = juce::jmax (bl, std::abs (l[i])); br = juce::jmax (br, std::abs (r[i]));
         st.push (l[i], r[i]); bp = juce::jmax (bp, std::abs (l[i]), std::abs (r[i]));
         btp = juce::jmax (btp, pk[0].push (l[i]), pk[1].push (r[i]));
     }
@@ -48,6 +49,8 @@ void TitMeterProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuf
     // DR: pico de los ultimos ~100 ms menos LUFS momentaneo (igual que el medidor profesional; 0 si es negativo)
     drCount += n; drPeak = juce::jmax (drPeak, bp); if (drCount > (int) (sampleRate.load() * 0.1)) { drPrev = drPeak; drPeak = bp; drCount = n; }
     { const float pk100 = juce::Decibels::gainToDecibels (juce::jmax (drPeak, drPrev), -120.f); dr = juce::jmax (0.f, pk100 - (float) loud.momentary); }
+    { const float dl = juce::Decibels::gainToDecibels (bl, -120.f), dr2 = juce::Decibels::gainToDecibels (br, -120.f);
+      outL = dl; outR = dr2; holdL = juce::jmax (holdL.load(), dl); holdR = juce::jmax (holdR.load(), dr2); }
     peakDb = peakHold; truePeakDb = tpHold;
     momentary = (float) loud.momentary; shortTerm = (float) loud.shortTerm; integrated = (float) loud.integrated; lra = (float) loud.lra;
     rmsDb = (float) st.rmsDb(); corr = (float) st.correlation(); pan = (float) st.pan();
