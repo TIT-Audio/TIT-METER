@@ -153,11 +153,11 @@ void TitMeterEditor::drawDrawer (juce::Graphics& g, juce::Rectangle<int> a)
     const float rms = proc.rmsDb.load();
     hbar (g, row(), rms, -40.f, 0.f, kBlue, "RMS", rms > -100.f ? juce::String (rms, 1) + " dB" : "-inf");
     const float pk = proc.peakDb.load();
-    hbar (g, row(), pk, -40.f, 2.f, pk > 0.f ? kPink : juce::Colours::white, "PEAK", pk > -100.f ? juce::String (pk, 1) + " dB" : "-inf", 0.f);
+    hbar (g, row(), pk, -40.f, 2.f, kBlue, "PEAK", pk > -100.f ? juce::String (pk, 1) + " dB" : "-inf", 0.f);
     const float tp = proc.truePeakDb.load();
-    hbar (g, row(), tp, -40.f, 2.f, tp > 0.f ? kPink : juce::Colours::white, "TRUE PEAK", tp > -100.f ? juce::String (tp, 1) + " dBTP" : "-inf", 0.f);
+    hbar (g, row(), tp, -40.f, 2.f, kBlue, "TRUE PEAK", tp > -100.f ? juce::String (tp, 1) + " dBTP" : "-inf", 0.f);
     const float co = proc.corr.load();
-    hbar (g, row(), co, -1.f, 1.f, co < 0.f ? kPink : kBlue, "CORRELATION", juce::String (co, 2), 0.f);
+    hbar (g, row(), co, -1.f, 1.f, kBlue, "CORRELATION", juce::String (co, 2), 0.f);
     const float pn = proc.pan.load();
     hbar (g, row(), pn, -1.f, 1.f, kBlue, "PAN  L - R", juce::String (pn, 2), 0.f);
     // goniometro
