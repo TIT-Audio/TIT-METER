@@ -50,7 +50,10 @@ void TitMeterProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuf
     drCount += n; drPeak = juce::jmax (drPeak, bp); if (drCount > (int) (sampleRate.load() * 0.1)) { drPrev = drPeak; drPeak = bp; drCount = n; }
     { const float pk100 = juce::Decibels::gainToDecibels (juce::jmax (drPeak, drPrev), -120.f); dr = juce::jmax (0.f, pk100 - (float) loud.momentary); }
     { const float dl = juce::Decibels::gainToDecibels (bl, -120.f), dr2 = juce::Decibels::gainToDecibels (br, -120.f);
-      outL = dl; outR = dr2; holdL = juce::jmax (holdL.load(), dl); holdR = juce::jmax (holdR.load(), dr2); }
+      // el maximo de TODOS los bloques desde la ultima lectura de la interfaz (antes solo se veia el ultimo bloque y se perdian picos)
+      float v = outL.load(); while (dl > v && ! outL.compare_exchange_weak (v, dl)) {}
+      v = outR.load(); while (dr2 > v && ! outR.compare_exchange_weak (v, dr2)) {}
+      holdL = juce::jmax (holdL.load(), dl); holdR = juce::jmax (holdR.load(), dr2); }
     peakDb = peakHold; truePeakDb = tpHold;
     momentary = (float) loud.momentary; shortTerm = (float) loud.shortTerm; integrated = (float) loud.integrated; lra = (float) loud.lra;
     rmsDb = (float) st.rmsDb(); corr = (float) st.correlation(); pan = (float) st.pan();

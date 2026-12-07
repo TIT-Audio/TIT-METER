@@ -126,7 +126,7 @@ void TitMeterEditor::showSettings()
     });
 }
 
-void TitMeterEditor::mouseDown (const juce::MouseEvent& e) { if (outArea.contains (e.getPosition()) && ! e.mods.isRightButtonDown()) { proc.holdL = proc.holdR = -120.f; return; } if (barsArea.contains (e.getPosition()) && e.mods.isRightButtonDown()) showSettings(); }
+void TitMeterEditor::mouseDown (const juce::MouseEvent& e) { if (outArea.contains (e.getPosition()) && ! e.mods.isRightButtonDown()) { proc.holdL = proc.holdR = -120.f; uiHoldL = uiHoldR = -120.f; return; } if (barsArea.contains (e.getPosition()) && e.mods.isRightButtonDown()) showSettings(); }
 
 void TitMeterEditor::timerCallback()
 {
@@ -141,7 +141,12 @@ void TitMeterEditor::timerCallback()
     for (int i = 0; i < za; ++i) { goL[(size_t) goPos] = proc.gL[(size_t) (a + i)]; goR[(size_t) goPos] = proc.gR[(size_t) (a + i)]; goPos = (goPos + 1) % (int) goL.size(); }
     for (int i = 0; i < zb; ++i) { goL[(size_t) goPos] = proc.gL[(size_t) (b + i)]; goR[(size_t) goPos] = proc.gR[(size_t) (b + i)]; goPos = (goPos + 1) % (int) goL.size(); }
     proc.gfifo.finishedRead (za + zb);
-    { const float fall = 20.0f / 30.0f; dispL = juce::jmax (proc.outL.load(), dispL - fall); dispR = juce::jmax (proc.outR.load(), dispR - fall); }
+    {   // OUT en vivo: pico de todos los bloques desde el ultimo refresco; sube al instante y baja a 20 dB/s. Sin clics ni retencion permanente.
+        const float fall = 20.0f / 30.0f; const float oL = proc.outL.exchange (-120.f), oR = proc.outR.exchange (-120.f);
+        dispL = juce::jmax (oL, dispL - fall); dispR = juce::jmax (oR, dispR - fall);
+        auto upd = [] (float cur, float& hold, int& age) { if (cur >= hold) { hold = cur; age = 0; } else if (++age > 60) hold = juce::jmax (cur, hold - 20.0f / 30.0f); };
+        upd (dispL, uiHoldL, uiAgeL); upd (dispR, uiHoldR, uiAgeR);
+    }
     repaint();
 }
 
@@ -260,6 +265,7 @@ void TitMeterEditor::drawDrawer (juce::Graphics& g, juce::Rectangle<int>)
 void TitMeterEditor::drawGonio (juce::Graphics& g, juce::Rectangle<int> area)
 {
     auto gr = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), area.getHeight()), juce::jmin (area.getWidth(), area.getHeight()));
+    g.setColour (juce::Colour (0xe6050509)); g.fillRect (gr);   // fondo oscuro para que se vean bien los colores
     g.setColour (juce::Colour (0x44ffffff)); g.drawRect (gr); g.drawLine ((float) gr.getX(), (float) gr.getBottom(), (float) gr.getRight(), (float) gr.getY(), 0.5f); g.drawLine ((float) gr.getX(), (float) gr.getY(), (float) gr.getRight(), (float) gr.getBottom(), 0.5f);
     g.setColour (gonioCol.withAlpha (0.8f));
     const float cx = gr.getCentreX(), cy = gr.getCentreY(), sc = gr.getWidth() * 0.5f / 1.4142f;   // L=R=fondo de escala llega justo al borde
@@ -274,7 +280,8 @@ void TitMeterEditor::drawOut (juce::Graphics& g, juce::Rectangle<int> a)
     a = a.reduced (6, 6);
     g.setColour (juce::Colours::white.withAlpha (0.85f)); g.setFont (12.f); g.drawText ("OUT", a.removeFromTop (14), juce::Justification::centred);
     auto numRow = a.removeFromTop (18); auto labRow = a.removeFromBottom (14);
-    const float hl = proc.holdL.load(), hr = proc.holdR.load();
+    const float hl = uiHoldL, hr = uiHoldR;   // marca de pico: se queda 2 s y baja sola
+    const float nl = dispL, nr = dispR;       // numeros en vivo
     auto num = [&] (juce::Rectangle<int> r, float h)
     {
         g.setColour (h > 0.f ? juce::Colour (0xffff5050) : juce::Colours::white); g.setFont (juce::Font (juce::FontOptions (13.f, juce::Font::bold)));
@@ -282,7 +289,7 @@ void TitMeterEditor::drawOut (juce::Graphics& g, juce::Rectangle<int> a)
     };
     const int w = a.getWidth() / 2;
     auto cl = a.withWidth (w).reduced (4, 0), cr = a.withTrimmedLeft (w).reduced (4, 0);
-    num (numRow.withWidth (w), hl); num (numRow.withTrimmedLeft (w), hr);
+    num (numRow.withWidth (w), nl); num (numRow.withTrimmedLeft (w), nr);
     g.setColour (juce::Colours::white.withAlpha (0.85f)); g.setFont (12.f);
     g.drawText ("L", labRow.withWidth (w), juce::Justification::centred); g.drawText ("R", labRow.withTrimmedLeft (w), juce::Justification::centred);
     auto bar = [&] (juce::Rectangle<int> r, float v, float hold)

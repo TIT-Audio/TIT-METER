@@ -33,6 +33,7 @@ private:
     int minWidth() const { return drawerOn ? 940 : 520; }
     void drawGonio (juce::Graphics&, juce::Rectangle<int>);
     float dispL = -120.f, dispR = -120.f;
+    float uiHoldL = -120.f, uiHoldR = -120.f; int uiAgeL = 0, uiAgeR = 0;
     void drawOut (juce::Graphics&, juce::Rectangle<int>);
     std::vector<float> goL, goR; int goPos = 0;
 };
