@@ -7,6 +7,9 @@
 #include <cstring>
 #include <deque>
 
+#ifndef SMOOTHA
+#define SMOOTHA 0.17
+#endif
 #ifndef HFFALL
 #define HFFALL 2.0
 #endif
@@ -93,7 +96,7 @@ public:
     // Barra = max( potencia sumada en la banda / ENBW de Hann , pico local de 3 bins ) -> ruido = potencia de banda, tonos exactos.
     void computeAmp(){
         const int nb=(int)bars.size(); amp.assign(nb,0.0);
-        std::vector<double> psv(nb,0.0), pk3v(nb,0.0); std::vector<int> nbin(nb,1);
+        std::vector<double> psv(nb,0.0), pk3v(nb,0.0), gv(nb,1.0); std::vector<int> nbin(nb,1);
         for(int t=0;t<3;++t){
             bool used=false; for(int b=0;b<nb;++b) if(bandTier[b]==t){ used=true; break; } if(!used) continue;
             const int N=kN[t]; std::vector<std::complex<double>> a(N); const int start=pos-N;
@@ -116,9 +119,14 @@ public:
             const double rel=std::max(0.0,std::min(1.0,(M-3.0)/5.0));                                          // pocas bins: no fiable -> solo aislamiento
             double g=1.0+1.07*w*((1.0-rel)+rel*(1.0-cn));
             const double fc=std::sqrt(edges[b]*edges[b+1]), tr=std::max(0.0,std::min(1.0,std::log2(fc/500.0)/3.3));   // +5,3 dB a partir de 5 kHz en lo no tonal (medido contra la referencia con musica)
-            const double lo=std::max(0.0,std::min(1.0,std::log2(300.0/fc)/2.2));                                   // y -4,5 dB en graves (<100 Hz)
-            const double tl=1.0+(std::pow(10.0,(5.3*tr-4.5*lo)/20.0)-1.0)*w;
-            amp[b]=std::max(std::sqrt(ps)*g*tl, std::sqrt(pk3)); }
+            const double lo=std::max(0.0,std::min(1.0,std::log2(150.0/fc)/1.0));                                   // y -4,5 dB en graves (<100 Hz)
+            const double tl=1.0+(std::pow(10.0,(2.3*tr-6.5*lo)/20.0)-1.0)*w;
+            gv[b]=g*tl; }
+        // la subida se suaviza entre bandas vecinas: sin saltos de barra a barra (que "se descontrole")
+        for(int b=0;b<nb;++b){ const double gl=gv[std::max(0,b-1)], gr=gv[std::min(nb-1,b+1)], gs=0.25*gl+0.5*gv[b]+0.25*gr;
+            // energia de la banda repartida con las vecinas (barras menos nerviosas, como la referencia); los tonos puros siguen exactos por pk3
+            const double pl=psv[std::max(0,b-1)], pr=psv[std::min(nb-1,b+1)], pm=SMOOTHA*pl+(1.0-2.0*SMOOTHA)*psv[b]+SMOOTHA*pr;
+            amp[b]=std::max(std::sqrt(pm)*gs, std::sqrt(pk3v[b])); }
     }
     void setFromAmps(const std::vector<double>& m,float fallDb=1.5f){
         // Ensanchamiento medido en el vecindario: cada barra aporta a sus vecinas (+1: -15,5 dB, -1: -21 dB, +2: -35 dB, -2: -40 dB)
