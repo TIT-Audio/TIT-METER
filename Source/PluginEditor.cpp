@@ -3,6 +3,19 @@
 
 static const juce::Colour kPink (0xffff2fb0), kBlue (0xff3aa0ff);
 
+// Deslizador de opacidad (se abre desde el menu de ajustes)
+struct TitAlphaBox : public juce::Component
+{
+    TitAlphaBox (int pct, std::function<void (int)> cb) : onChange (std::move (cb))
+    {
+        lab.setText ("Opacidad de las barritas (%)", juce::dontSendNotification); lab.setJustificationType (juce::Justification::centred); addAndMakeVisible (lab);
+        sl.setSliderStyle (juce::Slider::LinearHorizontal); sl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 48, 22); sl.setRange (5.0, 100.0, 1.0); sl.setValue (pct, juce::dontSendNotification);
+        sl.onValueChange = [this] { onChange ((int) sl.getValue()); }; addAndMakeVisible (sl); setSize (280, 70);
+    }
+    void resized() override { auto r = getLocalBounds().reduced (10, 8); lab.setBounds (r.removeFromTop (20)); sl.setBounds (r.removeFromTop (30)); }
+    juce::Label lab; juce::Slider sl; std::function<void (int)> onChange;
+};
+
 // Selector de color (se abre desde el menu de ajustes)
 struct TitColourBox : public juce::Component, private juce::ChangeListener
 {
@@ -22,6 +35,7 @@ TitMeterEditor::TitMeterEditor (TitMeterProcessor& p) : AudioProcessorEditor (p)
     gonioOn = TitMeterProcessor::settingInt ("gonio", 1) != 0;
     barCol = juce::Colour ((juce::uint32) TitMeterProcessor::settingInt ("barColour", (int) 0xff3aa0ff)).withAlpha ((juce::uint8) 255);
     specSolid = TitMeterProcessor::settingInt ("specSolid", 0) != 0;
+    barAlphaPct = juce::jlimit (5, 100, TitMeterProcessor::settingInt ("barAlpha", 25));
     specCol = juce::Colour ((juce::uint32) TitMeterProcessor::settingInt ("specColour", (int) 0xff3aa0ff)).withAlpha ((juce::uint8) 255);
     applyLimits();
     setSize (juce::jlimit (minWidth(), 2400, proc.editorWidth), juce::jlimit (320, 1400, proc.editorHeight));
@@ -60,6 +74,9 @@ void TitMeterEditor::showSettings()
     m.addItem (49, "Degradado azul-rosa (original)", true, ! specSolid);
     for (int i = 0; i < 8; ++i) m.addColouredItem (40 + i, cols[i].n, juce::Colour (cols[i].c), true, specSolid && specCol.getARGB() == juce::Colour (cols[i].c).getARGB());
     m.addItem (48, "Otro color...");
+    m.addSeparator (); m.addSectionHeader ("Opacidad de las barritas RTA (transparencia)");
+    for (int i = 0; i < 5; ++i) { static const int pc[5] = { 15, 25, 40, 65, 100 }; m.addItem (60 + i, juce::String (pc[i]) + " %" + (pc[i] == 25 ? "  (por defecto)" : ""), true, barAlphaPct == pc[i]); }
+    m.addItem (65, "Ajustar con deslizador...");
     m.addSeparator (); m.addSectionHeader ("Color de las barras del panel (derecha)");
     for (int i = 0; i < 8; ++i) m.addColouredItem (20 + i, cols[i].n, juce::Colour (cols[i].c), true, barCol.getARGB() == juce::Colour (cols[i].c).getARGB());
     m.addItem (30, "Otro color...");
@@ -75,6 +92,13 @@ void TitMeterEditor::showSettings()
         if (r == 7 || r == 8) TitMeterProcessor::setSettingInt ("drawer", r == 7 ? 1 : 0);
         if (r >= 20 && r < 28) { barCol = juce::Colour (cols[r - 20].c); TitMeterProcessor::setSettingInt ("barColour", (int) barCol.getARGB()); repaint(); }
         if (r >= 40 && r < 48) { specCol = juce::Colour (cols[r - 40].c); specSolid = true; TitMeterProcessor::setSettingInt ("specColour", (int) specCol.getARGB()); TitMeterProcessor::setSettingInt ("specSolid", 1); repaint(); }
+        if (r >= 60 && r < 65) { static const int pc[5] = { 15, 25, 40, 65, 100 }; barAlphaPct = pc[r - 60]; TitMeterProcessor::setSettingInt ("barAlpha", barAlphaPct); repaint(); }
+        if (r == 65)
+        {
+            juce::Component::SafePointer<TitMeterEditor> sp (this);
+            auto box = std::make_unique<TitAlphaBox> (barAlphaPct, [sp] (int v) { if (sp != nullptr) { sp->barAlphaPct = v; TitMeterProcessor::setSettingInt ("barAlpha", v); sp->repaint(); } });
+            juce::CallOutBox::launchAsynchronously (std::move (box), settings.getScreenBounds(), nullptr);
+        }
         if (r == 49) { specSolid = false; TitMeterProcessor::setSettingInt ("specSolid", 0); repaint(); }
         if (r == 48)
         {
@@ -184,8 +208,9 @@ void TitMeterEditor::drawBars (juce::Graphics& g, juce::Rectangle<int> a)
             const float lv = juce::jlimit (0.f, 1.f, (spec.smooth[(size_t) i] + 50.f) / 50.f);
             const auto col = specSolid ? specCol.darker (0.45f).interpolatedWith (specCol.brighter (0.3f), lv) : kBlue.interpolatedWith (kPink, lv).brighter (0.35f);
             const float bw = juce::jmax (1.f, x1 - x0 - 1.f), bh = (float) plot.getBottom() - y;
-            g.setColour (col.withAlpha (0.28f)); g.fillRect (x0 - 1.f, y - 2.f, bw + 3.f, bh + 2.f);          // halo
-            g.setColour (col); g.fillRect (x0 + 0.5f, y, bw, bh);                                               // barra opaca
+            const float al = (float) barAlphaPct / 100.f;
+            g.setColour (col.withAlpha (0.28f * al)); g.fillRect (x0 - 1.f, y - 2.f, bw + 3.f, bh + 2.f);          // halo
+            g.setColour (col.withAlpha (al)); g.fillRect (x0 + 0.5f, y, bw, bh);                                    // barra (opacidad ajustable)
             g.setColour (juce::Colours::white.withAlpha (0.85f)); g.fillRect (x0 + 0.5f, y, bw, 2.f);          // borde superior brillante
         }
     }
