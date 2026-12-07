@@ -123,6 +123,7 @@ public:
             const double tl=1.0+(std::pow(10.0,(4.6*tr-6.5*lo)/20.0)-1.0)*w;
             gv[b]=g*tl; wv[b]=w; }
         // la subida se suaviza entre bandas vecinas: sin saltos de barra a barra (que "se descontrole")
+        wlast=wv;
         for(int b=0;b<nb;++b){ const double gl=gv[std::max(0,b-1)], gr=gv[std::min(nb-1,b+1)], gs0=0.25*gl+0.5*gv[b]+0.25*gr, gs=gv[b]+(gs0-gv[b])*wv[b];
             // energia de la banda repartida con las vecinas (barras menos nerviosas, como la referencia); los tonos puros siguen exactos por pk3
             const double pl=psv[std::max(0,b-1)], pr=psv[std::min(nb-1,b+1)], pm0=SMOOTHA*pl+(1.0-2.0*SMOOTHA)*psv[b]+SMOOTHA*pr, pm=psv[b]+(pm0-psv[b])*wv[b];   // tonos y barridos (w=0): sin repartir, miden lo que son
@@ -137,8 +138,10 @@ public:
             float db=v>1e-9?(float)(20.0*std::log10(v)):-120.f; bars[b]=db;
             // los agudos caen mas rapido que los graves (reaccionan antes): x1 hasta 500 Hz, x HFFALL a partir de 2 kHz
             const double fc=std::sqrt(edges[b]*edges[b+1]), rr=std::max(0.0,std::min(1.0,std::log2(fc/500.0)/2.0));
-                        smooth[b]=std::max(db,smooth[b]-fallDb*(float)(1.0+(HFFALL-1.0)*rr)); } }
-    std::vector<int> holdCnt;
+                        const double wb=(b<(int)wlast.size())?wlast[b]:1.0;   // tonos (w=0) caen ~1,67x mas rapido (20 dB/s con "Normal"), medido en la referencia; musica/ruido la velocidad elegida
+            const float fb=fallDb*(float)(1.0+(20.0/12.0-1.0)*(1.0-wb));
+            smooth[b]=std::max(db,smooth[b]-fb*(float)(1.0+(HFFALL-1.0)*rr*wb)); } }
+    std::vector<double> wlast;
     void compute(float fallDb=1.5f){ computeAmp(); setFromAmps(amp,fallDb); }
     std::vector<double> amp;
     std::vector<float> bars, smooth; std::vector<double> edges;
