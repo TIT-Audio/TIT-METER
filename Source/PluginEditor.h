@@ -22,7 +22,7 @@ private:
     titmeter::Spectrum spec, specR;
     double specFs = 0;
     bool fftMode = false, drawerOn = false;
-    int fallDbPerSec = 12;   // velocidad de caida de las barras (dB/s)
+    int fallDbPerSec = 20;   // velocidad de caida de las barras (dB/s)
     int lufsView = 0;   // 0 momentaneo, 1 corto, 2 integrado
     juce::TextButton settings { "..." }, drawerBtn { ">>" }, resetBtn { "Reset" };
     juce::ComboBox lufsBox;

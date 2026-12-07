@@ -138,9 +138,8 @@ public:
             float db=v>1e-9?(float)(20.0*std::log10(v)):-120.f; bars[b]=db;
             // los agudos caen mas rapido que los graves (reaccionan antes): x1 hasta 500 Hz, x HFFALL a partir de 2 kHz
             const double fc=std::sqrt(edges[b]*edges[b+1]), rr=std::max(0.0,std::min(1.0,std::log2(fc/500.0)/2.0));
-                        const double wb=(b<(int)wlast.size())?wlast[b]:1.0;   // tonos (w=0) caen ~1,67x mas rapido (20 dB/s con "Normal"), medido en la referencia; musica/ruido la velocidad elegida
-            const float fb=fallDb*(float)(1.0+(20.0/12.0-1.0)*(1.0-wb));
-            smooth[b]=std::max(db,smooth[b]-fb*(float)(1.0+(HFFALL-1.0)*rr*wb)); } }
+                        const float fb=fallDb;   // misma caida para tonos y musica: Release 1000 ms = 20 dB/s (medido en la referencia)
+            smooth[b]=std::max(db,smooth[b]-fb*(float)(1.0+(HFFALL-1.0)*rr)); } }
     std::vector<double> wlast;
     void compute(float fallDb=1.5f){ computeAmp(); setFromAmps(amp,fallDb); }
     std::vector<double> amp;
