@@ -154,14 +154,16 @@ public:
             const double lo=std::max(0.0,std::min(1.0,std::log2(150.0/fc)/1.0));                                   // y -4,5 dB en graves (<100 Hz)
             const double hf=std::max(0.0,std::min(1.0,std::log2(fc/8500.0)/0.246));                                // -2,4 dB: empieza en 8,5 kHz y llega completo en 10 kHz
             // correccion en dB entre 0,7 y 5 kHz en lo no tonal (medida contra la referencia con musica; interpolada en log-frecuencia)
-            static const double mf[]={650,1000,1260,1600,2500,2830,3560,4000,4490,4950};
-            static const double md[]={0.0,0.8,1.0,0.8,1.2,0.8,0.9,1.9,-0.7,0.0};
+            static const double mf[]={350,400,900,1000,1260,1600,2500,2830,3560,4000,4490,4950};
+            static const double md[]={0.0,1.2,1.2,0.8,1.0,0.8,1.0,0.8,0.9,1.7,-0.7,0.0};
+            static const int nm=(int)(sizeof(mf)/sizeof(mf[0]));
             double midDb=0.0;
-            if(fc>mf[0]&&fc<mf[9]){ int i=0; while(i<8&&fc>mf[i+1]) ++i;
+            if(fc>mf[0]&&fc<mf[nm-1]){ int i=0; while(i<nm-2&&fc>mf[i+1]) ++i;
                 const double t=std::log2(fc/mf[i])/std::log2(mf[i+1]/mf[i]); midDb=md[i]+(md[i+1]-md[i])*t; }
-            const double up5=std::max(0.0,std::min(1.0,std::log2(fc/3900.0)/0.25))*std::max(0.0,std::min(1.0,1.0-std::log2(fc/8000.0)/0.17));
-            // -2,8 dB entre 4,5 y 8 kHz en lo no tonal (medido: ahi la referencia marca ~3 dB menos)
-            const double tl=1.0+(std::pow(10.0,(4.6*tr-6.5*lo-1.6*hf+midDb-2.0*up5)/20.0)-1.0)*w;
+            // muy agudos: -1,5 dB extra de 12 kHz hacia arriba (medido en dos canciones: ahi la referencia marca menos)
+            const double top=std::max(0.0,std::min(1.0,std::log2(fc/12000.0)/0.4));
+            const double up5=std::max(0.0,std::min(1.0,std::log2(fc/3900.0)/0.25))*std::max(0.0,std::min(1.0,1.0-std::log2(fc/8000.0)/0.17));   // -2,0 dB entre 4,5 y 8 kHz
+            const double tl=1.0+(std::pow(10.0,(4.6*tr-6.5*lo-1.6*hf-1.5*top+midDb-2.0*up5)/20.0)-1.0)*w;
             gv[b]=g*tl; wv[b]=w; }
         // la subida se suaviza entre bandas vecinas: sin saltos de barra a barra (que "se descontrole")
         wlast=wv;
