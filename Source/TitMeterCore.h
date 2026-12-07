@@ -75,11 +75,13 @@ public:
 // Espectro en barras: FFT de 16384 con ventana Hann; cada barra = potencia de su banda (1/6 de octava entre fmin y fmax), en dBFS
 class Spectrum {
 public:
-    static constexpr int kFft=16384;
+    static constexpr int kFft=16384; static constexpr int kN[3]={1024,4096,16384};
     void prepare(double sr,double fmin=5.0,double fmax=30000.0,double bandsPerOct=6.0){
         fs=sr; fmaxEff=std::min(fmax,0.5*sr*0.999); int nb=(int)std::ceil(std::log2(fmaxEff/fmin)*bandsPerOct);
         edges.resize(nb+1); for(int i=0;i<=nb;++i) edges[i]=fmin*std::pow(2.0,(double)i/bandsPerOct); edges.back()=std::min(edges.back(),fmaxEff);
-        win.resize(kFft); double ws=0; for(int i=0;i<kFft;++i){ win[i]=0.5-0.5*std::cos(2*kPi*i/kFft); ws+=win[i]; } norm=2.0/ws;
+        for(int t=0;t<3;++t){ int N=kN[t]; wins[t].resize(N); double ws=0; for(int i=0;i<N;++i){ wins[t][i]=0.5-0.5*std::cos(2*kPi*i/N); ws+=wins[t][i]; } norms[t]=2.0/ws; }
+        // cada banda usa la FFT mas corta que aun le da >=3,5 bins de ancho: agudos rapidos (como el medidor de referencia), graves con resolucion
+        bandTier.assign(nb,2); for(int b=0;b<nb;++b){ double bw=edges[b+1]-edges[b]; for(int t=0;t<3;++t){ if(bw*kN[t]/sr>=3.5){ bandTier[b]=t; break; } } }
         buf.assign(kFft,0.f); pos=0; bars.assign(nb,-120.f); smooth.assign(nb,-120.f); }
     void push(float x){ buf[pos]=x; pos=(pos+1)%kFft; }
     int numBars() const { return (int)bars.size(); }
@@ -87,16 +89,19 @@ public:
     // Calcula la amplitud lineal por barra (calibrada: un seno de amplitud A marca A).
     // Barra = max( potencia sumada en la banda / ENBW de Hann , pico local de 3 bins ) -> ruido = potencia de banda, tonos exactos.
     void computeAmp(){
-        std::vector<std::complex<double>> a(kFft); for(int i=0;i<kFft;++i) a[i]={buf[(pos+i)%kFft]*win[i],0.0}; fft(a);
-        std::vector<double> p(kFft/2+1); for(int k=0;k<=kFft/2;++k){ double m=std::abs(a[k])*norm; p[k]=m*m; }
         const int nb=(int)bars.size(); amp.assign(nb,0.0);
-        std::vector<double> psv(nb,0.0), pk3v(nb,0.0);
-        for(int b=0;b<nb;++b){
-            int k0=(int)std::ceil(edges[b]*kFft/fs), k1=(int)std::ceil(edges[b+1]*kFft/fs)-1; if(k0<1) k0=1;
-            double sum=0, pk3=0;
-            if(k1<k0){ int kn=std::max(1,(int)std::lround(0.5*(edges[b]+edges[b+1])*kFft/fs)); k0=k1=kn; }
-            for(int k=k0;k<=k1&&k<kFft/2;++k){ sum+=p[k]; double t=(p[k-1]+p[k]+p[k+1])/1.5; if(t>pk3) pk3=t; }
-            psv[b]=sum/1.5; pk3v[b]=pk3; }
+        std::vector<double> psv(nb,0.0), pk3v(nb,0.0); std::vector<int> nbin(nb,1);
+        for(int t=0;t<3;++t){
+            bool used=false; for(int b=0;b<nb;++b) if(bandTier[b]==t){ used=true; break; } if(!used) continue;
+            const int N=kN[t]; std::vector<std::complex<double>> a(N); const int start=pos-N;
+            for(int i=0;i<N;++i) a[i]={buf[(size_t)(((start+i)%kFft+kFft)%kFft)]*wins[t][i],0.0}; fft(a);
+            std::vector<double> p(N/2+1); for(int k=0;k<=N/2;++k){ double m=std::abs(a[k])*norms[t]; p[k]=m*m; }
+            for(int b=0;b<nb;++b){ if(bandTier[b]!=t) continue;
+                int k0=(int)std::ceil(edges[b]*N/fs), k1=(int)std::ceil(edges[b+1]*N/fs)-1; if(k0<1) k0=1;
+                double sum=0, pk3=0;
+                if(k1<k0){ int kn=std::max(1,(int)std::lround(0.5*(edges[b]+edges[b+1])*N/fs)); k0=k1=kn; }
+                for(int k=k0;k<=k1&&k<N/2;++k){ sum+=p[k]; double tt=(p[k-1]+p[k]+p[k+1])/1.5; if(tt>pk3) pk3=tt; }
+                psv[b]=sum/1.5; pk3v[b]=pk3; nbin[b]=std::max(1,k1-k0+1); } }
         for(int b=0;b<nb;++b){
             // ruido (energia repartida en muchos bins Y en muchas bandas) sube unos 6 dB sobre la potencia como el medidor de referencia;
             // tonos y barridos (energia concentrada en pocas bandas) quedan exactos
@@ -104,7 +109,9 @@ public:
             double far=0; int nf=0; for(int d=3;d<=5;++d){ if(b-d>=0){ far+=psv[b-d]; ++nf; } if(b+d<nb){ far+=psv[b+d]; ++nf; } }
             far=nf>0?far/nf:0.0; double isoDb=10.0*std::log10((ps+1e-30)/(far+1e-30));
             double w=std::max(0.0,std::min(1.0,(55.0-isoDb)/20.0));   // musica y ruido: subida completa; tono/barrido casi puros (>55 dB sobre el resto): nada
-            double g=1.0+1.07*(1.0-conc)*w;
+            const double M=(double)nbin[b], c0=std::min(1.0,3.0/M), cn=M>3.0?std::max(0.0,(conc-c0)/(1.0-c0)):1.0;   // concentracion normalizada: ruido 0, tono 1
+            const double rel=std::max(0.0,std::min(1.0,(M-3.0)/5.0));                                          // pocas bins: no fiable -> solo aislamiento
+            double g=1.0+1.07*w*((1.0-rel)+rel*(1.0-cn));
             amp[b]=std::max(std::sqrt(ps)*g, std::sqrt(pk3)); }
     }
     void setFromAmps(const std::vector<double>& m,float fallDb=1.5f){
@@ -120,7 +127,7 @@ public:
 private:
     static void fft(std::vector<std::complex<double>>& a){ int n=(int)a.size(); for(int i=1,j=0;i<n;++i){ int bit=n>>1; for(;j&bit;bit>>=1) j^=bit; j^=bit; if(i<j) std::swap(a[i],a[j]); }
         for(int len=2;len<=n;len<<=1){ double ang=-2*kPi/len; std::complex<double> wl(std::cos(ang),std::sin(ang)); for(int i=0;i<n;i+=len){ std::complex<double> w(1); for(int j=0;j<len/2;++j){ auto u=a[i+j], v=a[i+j+len/2]*w; a[i+j]=u+v; a[i+j+len/2]=u-v; w*=wl; } } } }
-    double fs=48000, fmaxEff=30000, norm=1; std::vector<double> win; std::vector<float> buf; int pos=0;
+    double fs=48000, fmaxEff=30000; double norms[3]={1,1,1}; std::vector<double> wins[3]; std::vector<int> bandTier; std::vector<float> buf; int pos=0;
 };
 
 // Correlacion de fase, pan y RMS (ventana ~300 ms)
