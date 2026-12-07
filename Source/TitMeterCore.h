@@ -150,7 +150,7 @@ public:
             const double hf=std::max(0.0,std::min(1.0,std::log2(fc/8500.0)/0.246));                                // -2,4 dB: empieza en 8,5 kHz y llega completo en 10 kHz
             // correccion en dB entre 0,7 y 5 kHz en lo no tonal (medida contra la referencia con musica; interpolada en log-frecuencia)
             static const double mf[]={700,1000,1260,1600,2500,2830,3560,4000,4490,4950};
-            static const double md[]={0.0,0.3,0.5,-0.9,-1.0,-2.0,-2.0,-1.5,-0.5,0.0};
+            static const double md[]={0.0,0.3,0.5,0.3,0.2,-0.5,-0.5,-0.8,-0.5,0.0};
             double midDb=0.0;
             if(fc>mf[0]&&fc<mf[9]){ int i=0; while(i<8&&fc>mf[i+1]) ++i;
                 const double t=std::log2(fc/mf[i])/std::log2(mf[i+1]/mf[i]); midDb=md[i]+(md[i+1]-md[i])*t; }
