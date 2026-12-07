@@ -47,8 +47,9 @@ TitMeterEditor::TitMeterEditor (TitMeterProcessor& p) : AudioProcessorEditor (p)
     addAndMakeVisible (gonioBtn); gonioBtn.setClickingTogglesState (true); gonioBtn.setToggleState (gonioOn, juce::dontSendNotification);
     gonioBtn.onClick = [this] { gonioOn = gonioBtn.getToggleState(); TitMeterProcessor::setSettingInt ("gonio", gonioOn ? 1 : 0); resized(); repaint(); };
     addAndMakeVisible (resetBtn); resetBtn.onClick = [this] { proc.resetLoudness(); };
-    addAndMakeVisible (lufsBox); lufsBox.addItemList ({ "Momentary (400 ms)", "Short-term (3 s)", "Integrated" }, 1); lufsBox.setSelectedId (1, juce::dontSendNotification);
-    lufsBox.onChange = [this] { lufsView = lufsBox.getSelectedId() - 1; repaint(); };
+    addAndMakeVisible (lufsBox); lufsBox.addItemList ({ "Momentary (400 ms)", "Momentary maximo", "Short-term (3 s)", "Short-term maximo", "Integrated (promedio total)" }, 1);
+    lufsView = juce::jlimit (0, 4, proc.lufsState); lufsBox.setSelectedId (lufsView + 1, juce::dontSendNotification);
+    lufsBox.onChange = [this] { lufsView = juce::jmax (0, lufsBox.getSelectedId() - 1); proc.lufsState = lufsView; repaint(); };
     loadBackground(); startTimerHz (30);
 }
 
@@ -246,9 +247,11 @@ void TitMeterEditor::hbar (juce::Graphics& g, juce::Rectangle<int> r, float v, f
 void TitMeterEditor::drawDrawer (juce::Graphics& g, juce::Rectangle<int>)
 {
     auto a = statsArea;
-    const float lufs = lufsView == 0 ? proc.momentary.load() : lufsView == 1 ? proc.shortTerm.load() : proc.integrated.load();
+    const float lufsV[5] = { proc.momentary.load(), proc.momMax.load(), proc.shortTerm.load(), proc.shortMax.load(), proc.integrated.load() };
+    static const char* lufsN[5] = { "LUFS M", "LUFS M max", "LUFS S", "LUFS S max", "LUFS I" };
+    const float lufs = lufsV[juce::jlimit (0, 4, lufsView)];
     auto row = [&] { auto r = a.removeFromTop (28); a.removeFromTop (2); return r; };
-    hbar (g, row(), lufs, -40.f, 0.f, barCol, lufsView == 0 ? "LUFS M" : lufsView == 1 ? "LUFS S" : "LUFS I", lufs > -100.f ? juce::String (lufs, 1) : "-inf");
+    hbar (g, row(), lufs, -40.f, 0.f, barCol, lufsN[juce::jlimit (0, 4, lufsView)], lufs > -100.f ? juce::String (lufs, 1) : "-inf");
     { auto r = row (); g.setColour (juce::Colours::white); g.setFont (12.f); g.drawText ("LRA " + juce::String (proc.lra.load(), 1) + " LU    DR " + juce::String (proc.dr.load(), 1) + " dB", r, juce::Justification::centredLeft); }
     const float rms = proc.rmsDb.load();
     hbar (g, row(), rms, -40.f, 0.f, barCol, "RMS", rms > -100.f ? juce::String (rms, 1) + " dB" : "-inf");

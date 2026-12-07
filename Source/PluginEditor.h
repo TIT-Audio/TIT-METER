@@ -25,7 +25,7 @@ private:
     juce::Colour barCol { 0xff3aa0ff }, specCol { 0xff3aa0ff }, gonioCol { 0xffff2fb0 };
     int barAlphaPct = 65;   // opacidad de las barritas RTA (%)
     int fallDbPerSec = 17;   // velocidad de caida de las barras (dB/s)
-    int lufsView = 0;   // 0 momentaneo, 1 corto, 2 integrado
+    int lufsView = 0;   // 0 momentaneo, 1 momentaneo max, 2 corto, 3 corto max, 4 integrado
     juce::TextButton settings { "..." }, drawerBtn { ">>" }, resetBtn { "Reset" }, gonioBtn { "XY" };
     juce::ComboBox lufsBox;
     juce::Rectangle<int> barsArea, drawerArea, outArea, statsArea, gonioArea;

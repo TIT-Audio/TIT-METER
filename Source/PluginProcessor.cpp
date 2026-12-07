@@ -32,7 +32,7 @@ void TitMeterProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuf
 {
     juce::ScopedNoDenormals nd;
     const int n = b.getNumSamples(), nc = b.getNumChannels();
-    if (resetFlag.exchange (false)) { loud.reset(); peakHold = tpHold = -120.f; holdL = holdR = -120.f; }
+    if (resetFlag.exchange (false)) { loud.reset(); peakHold = tpHold = -120.f; holdL = holdR = -120.f; momMax = shortMax = -120.f; }
     const float* l = b.getReadPointer (0); const float* r = nc > 1 ? b.getReadPointer (1) : l;
     const float* ch[2] = { l, r };
     loud.process (ch, n);
@@ -55,7 +55,7 @@ void TitMeterProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuf
       v = outR.load(); while (dr2 > v && ! outR.compare_exchange_weak (v, dr2)) {}
       holdL = juce::jmax (holdL.load(), dl); holdR = juce::jmax (holdR.load(), dr2); }
     peakDb = peakHold; truePeakDb = tpHold;
-    momentary = (float) loud.momentary; shortTerm = (float) loud.shortTerm; integrated = (float) loud.integrated; lra = (float) loud.lra;
+    momentary = (float) loud.momentary; shortTerm = (float) loud.shortTerm; momMax = juce::jmax (momMax.load(), momentary.load()); shortMax = juce::jmax (shortMax.load(), shortTerm.load()); integrated = (float) loud.integrated; lra = (float) loud.lra;
     rmsDb = (float) st.rmsDb(); corr = (float) st.correlation(); pan = (float) st.pan();
     // cola para el espectro (mono) y el goniometro
     int s1, z1, s2, z2; fifo.prepareToWrite (n, s1, z1, s2, z2);
@@ -68,7 +68,7 @@ void TitMeterProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuf
 
 juce::AudioProcessorEditor* TitMeterProcessor::createEditor() { return new TitMeterEditor (*this); }
 void TitMeterProcessor::getStateInformation (juce::MemoryBlock& d)
-{ juce::XmlElement x ("TITMETER"); x.setAttribute ("w", editorWidth); x.setAttribute ("h", editorHeight); x.setAttribute ("mode", analyzerMode); x.setAttribute ("drawer", drawerState); copyXmlToBinary (x, d); }
+{ juce::XmlElement x ("TITMETER"); x.setAttribute ("w", editorWidth); x.setAttribute ("h", editorHeight); x.setAttribute ("mode", analyzerMode); x.setAttribute ("drawer", drawerState); x.setAttribute ("lufs", lufsState); copyXmlToBinary (x, d); }
 void TitMeterProcessor::setStateInformation (const void* d, int s)
-{ if (auto x = getXmlFromBinary (d, s)) { editorWidth = x->getIntAttribute ("w", 980); editorHeight = x->getIntAttribute ("h", 560); analyzerMode = x->getStringAttribute ("mode"); drawerState = x->getIntAttribute ("drawer", -1); } }
+{ if (auto x = getXmlFromBinary (d, s)) { editorWidth = x->getIntAttribute ("w", 980); editorHeight = x->getIntAttribute ("h", 560); analyzerMode = x->getStringAttribute ("mode"); drawerState = x->getIntAttribute ("drawer", -1); lufsState = juce::jlimit (0, 4, x->getIntAttribute ("lufs", 0)); } }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new TitMeterProcessor(); }

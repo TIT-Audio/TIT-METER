@@ -32,6 +32,8 @@ public:
 
     // lecturas (hilo de audio -> interfaz)
     std::atomic<float> momentary { -120.f }, shortTerm { -120.f }, integrated { -120.f }, lra { 0.f };
+    std::atomic<float> momMax { -120.f }, shortMax { -120.f };   // maximos de LUFS momentaneo y a corto plazo (se reinician con Reset)
+    int lufsState = 0;                                           // tipo de LUFS elegido en el desplegable (por instancia)
     std::atomic<float> dr { 0.f }, rmsDb { -120.f }, peakDb { -120.f }, truePeakDb { -120.f }, corr { 0.f }, pan { 0.f };
     std::atomic<float> outL { -120.f }, outR { -120.f }, holdL { -120.f }, holdR { -120.f };   // salida L/R: pico del bloque y pico retenido (dB)
     std::atomic<double> sampleRate { 48000.0 };
