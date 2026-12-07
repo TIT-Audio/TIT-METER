@@ -9,7 +9,7 @@ TitMeterEditor::TitMeterEditor (TitMeterProcessor& p) : AudioProcessorEditor (p)
     setSize (juce::jlimit (520, 2400, proc.editorWidth), juce::jlimit (320, 1400, proc.editorHeight));
     fftMode = (proc.analyzerMode.isNotEmpty() ? proc.analyzerMode == "fft" : TitMeterProcessor::settingInt ("analyzer", 0) == 1);
     drawerOn = TitMeterProcessor::settingInt ("drawer", 0) != 0;
-    fallDbPerSec = juce::jlimit (1, 600, TitMeterProcessor::settingInt ("fall", 20)); if (fallDbPerSec != 80 && fallDbPerSec != 40) fallDbPerSec = 20;
+    fallDbPerSec = juce::jlimit (1, 600, TitMeterProcessor::settingInt ("fall", 17)); if (fallDbPerSec != 68 && fallDbPerSec != 34) fallDbPerSec = 17;
     addAndMakeVisible (settings); settings.onClick = [this] { showSettings(); };
     addAndMakeVisible (drawerBtn); drawerBtn.onClick = [this] { drawerOn = ! drawerOn; drawerBtn.setButtonText (drawerOn ? ">>" : "<<"); resized(); repaint(); };
     drawerBtn.setButtonText (drawerOn ? ">>" : "<<");
@@ -35,8 +35,8 @@ void TitMeterEditor::showSettings()
     m.addSeparator (); m.addSectionHeader ("Analizador");
     m.addItem (3, "Barritas", true, ! fftMode); m.addItem (4, "FFT (curva)", true, fftMode);
     m.addSeparator (); m.addSectionHeader ("Release (caida de las barras)");
-    m.addItem (9, "Release 250 ms", true, fallDbPerSec == 80); m.addItem (10, "Release 500 ms", true, fallDbPerSec == 40);
-    m.addItem (11, "Release 1000 ms", true, fallDbPerSec == 20);
+    m.addItem (9, "Release 250 ms", true, fallDbPerSec == 68); m.addItem (10, "Release 500 ms", true, fallDbPerSec == 34);
+    m.addItem (11, "Release 1000 ms", true, fallDbPerSec == 17);
     m.addSeparator (); m.addSectionHeader ("Arranque de instancias nuevas");
     m.addItem (5, "Analizador: barritas", true, TitMeterProcessor::settingInt ("analyzer", 0) == 0); m.addItem (6, "Analizador: FFT", true, TitMeterProcessor::settingInt ("analyzer", 0) == 1);
     m.addItem (7, "Panel derecho: desplegado", true, TitMeterProcessor::settingInt ("drawer", 0) != 0); m.addItem (8, "Panel derecho: oculto", true, TitMeterProcessor::settingInt ("drawer", 0) == 0);
@@ -45,7 +45,7 @@ void TitMeterEditor::showSettings()
         if (r == 1 || r == 2) { TitMeterProcessor::setSettingInt ("background", r); loadBackground(); }
         if (r == 3 || r == 4) { fftMode = (r == 4); proc.analyzerMode = fftMode ? "fft" : "bars"; repaint(); }
         if (r == 5 || r == 6) TitMeterProcessor::setSettingInt ("analyzer", r - 5);
-        if (r >= 9 && r <= 11) { static const int v[3] = { 80, 40, 20 }; fallDbPerSec = v[r - 9]; TitMeterProcessor::setSettingInt ("fall", fallDbPerSec); }
+        if (r >= 9 && r <= 11) { static const int v[3] = { 68, 34, 17 }; fallDbPerSec = v[r - 9]; TitMeterProcessor::setSettingInt ("fall", fallDbPerSec); }
         if (r == 7 || r == 8) TitMeterProcessor::setSettingInt ("drawer", r == 7 ? 1 : 0);
     });
 }
