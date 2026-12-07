@@ -34,8 +34,8 @@ TitMeterEditor::TitMeterEditor (TitMeterProcessor& p) : AudioProcessorEditor (p)
     drawerOn = TitMeterProcessor::settingInt ("drawer", 0) != 0;
     gonioOn = TitMeterProcessor::settingInt ("gonio", 1) != 0;
     barCol = juce::Colour ((juce::uint32) TitMeterProcessor::settingInt ("barColour", (int) 0xff3aa0ff)).withAlpha ((juce::uint8) 255);
-    specSolid = TitMeterProcessor::settingInt ("specSolid", 0) != 0;
-    barAlphaPct = juce::jlimit (5, 100, TitMeterProcessor::settingInt ("barAlpha", 25));
+    specSolid = TitMeterProcessor::settingInt ("specSolid", 1) != 0;
+    barAlphaPct = juce::jlimit (5, 100, TitMeterProcessor::settingInt ("barAlpha", 65));
     specCol = juce::Colour ((juce::uint32) TitMeterProcessor::settingInt ("specColour", (int) 0xff3aa0ff)).withAlpha ((juce::uint8) 255);
     applyLimits();
     setSize (juce::jlimit (minWidth(), 2400, proc.editorWidth), juce::jlimit (320, 1400, proc.editorHeight));
@@ -71,11 +71,11 @@ void TitMeterEditor::showSettings()
     m.addItem (11, "Release 1000 ms", true, fallDbPerSec == 17);
     static const struct { const char* n; juce::uint32 c; } cols[] = { { "Azul", 0xff3aa0ff }, { "Cian", 0xff22d3ee }, { "Verde", 0xff3ddc84 }, { "Amarillo", 0xffffd23f }, { "Naranja", 0xffff8c2a }, { "Rojo", 0xffff4d4d }, { "Rosa", 0xffff2fb0 }, { "Blanco", 0xffe8e8e8 } };
     m.addSeparator (); m.addSectionHeader ("Color de las barras del analizador (izquierda)");
-    m.addItem (49, "Degradado azul-rosa (original)", true, ! specSolid);
+    m.addItem (49, "Degradado azul-rosa", true, ! specSolid);
     for (int i = 0; i < 8; ++i) m.addColouredItem (40 + i, cols[i].n, juce::Colour (cols[i].c), true, specSolid && specCol.getARGB() == juce::Colour (cols[i].c).getARGB());
     m.addItem (48, "Otro color...");
     m.addSeparator (); m.addSectionHeader ("Opacidad de las barritas RTA (transparencia)");
-    for (int i = 0; i < 5; ++i) { static const int pc[5] = { 15, 25, 40, 65, 100 }; m.addItem (60 + i, juce::String (pc[i]) + " %" + (pc[i] == 25 ? "  (por defecto)" : ""), true, barAlphaPct == pc[i]); }
+    for (int i = 0; i < 5; ++i) { static const int pc[5] = { 15, 25, 40, 65, 100 }; m.addItem (60 + i, juce::String (pc[i]) + " %" + (pc[i] == 65 ? "  (por defecto)" : ""), true, barAlphaPct == pc[i]); }
     m.addItem (65, "Ajustar con deslizador...");
     m.addSeparator (); m.addSectionHeader ("Color de las barras del panel (derecha)");
     for (int i = 0; i < 8; ++i) m.addColouredItem (20 + i, cols[i].n, juce::Colour (cols[i].c), true, barCol.getARGB() == juce::Colour (cols[i].c).getARGB());

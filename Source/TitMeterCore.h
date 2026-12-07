@@ -86,7 +86,7 @@ class Spectrum {
 public:
     static constexpr int kFft=16384; static constexpr int kN[4]={1024,4096,8192,16384};
     void prepare(double sr,double fmin=5.0,double fmax=30000.0,double bandsPerOct=6.0){
-        fs=sr; fmaxEff=std::min(fmax,0.5*sr*0.999); int nb=(int)std::ceil(std::log2(fmaxEff/fmin)*bandsPerOct);
+        fs=sr; hop=std::max(64,(int)(sr/200.0)); sinceFast=0; havePc=false; accMax.clear(); fmaxEff=std::min(fmax,0.5*sr*0.999); int nb=(int)std::ceil(std::log2(fmaxEff/fmin)*bandsPerOct);
         edges.resize(nb+1); for(int i=0;i<=nb;++i) edges[i]=fmin*std::pow(2.0,(double)i/bandsPerOct); edges.back()=std::min(edges.back(),fmaxEff);
         for(int t=0;t<4;++t){ int N=kN[t]; wins[t].resize(N); double ws=0; for(int i=0;i<N;++i){ wins[t][i]=0.5-0.5*std::cos(2*kPi*i/N); ws+=wins[t][i]; } norms[t]=2.0/ws; }
         // cada banda usa la FFT mas corta que aun le da >=10 bins de ancho (ajustado con musica contra la referencia): agudos rapidos (como el medidor de referencia), graves con resolucion
@@ -94,17 +94,30 @@ public:
         auto mk=[&](const double* need,std::vector<int>& bt){ bt.assign(nb,3); for(int b=0;b<nb;++b){ double bw=edges[b+1]-edges[b]; for(int t=0;t<4;++t){ if(bw*kN[t]/sr>=need[t]){ bt[b]=t; break; } } } };
         static const double needFast[4]={10.0,5.0,1.0,0.0}, needOld[4]={10.0,5.0,5.0,0.0}; mk(needFast,bandTier); mk(needOld,bandTierOld);
         buf.assign(kFft,0.f); pos=0; bars.assign(nb,-120.f); smooth.assign(nb,-120.f); }
-    void push(float x){ buf[pos]=x; pos=(pos+1)%kFft; }
+    void push(float x){ buf[pos]=x; pos=(pos+1)%kFft; if(++sinceFast>=hop){ sinceFast=0; fastStep(); } }
     int numBars() const { return (int)bars.size(); }
     // calcula las barras (dBFS de pico de sinusoide equivalente) con caida suave
     // Calcula la amplitud lineal por barra (calibrada: un seno de amplitud A marca A).
     // Barra = max( potencia sumada en la banda / ENBW de Hann , pico local de 3 bins ) -> ruido = potencia de banda, tonos exactos.
     void computeAmp(){
         for(int t=0;t<4;++t) phave[t]=false;
+        blendAmp(amp); havePc=true;
+        // los agudos (ventana corta de 21 ms) se miran cada ~5 ms entre cuadros: el golpe de un hi-hat no se pierde entre dos lecturas
+        const int nb=(int)bars.size(); if((int)accMax.size()!=nb) accMax.assign(nb,0.0);
+        for(int b=0;b<nb;++b){ if(bandTier[b]==0 && accMax[b]>amp[b]) amp[b]=accMax[b]; accMax[b]=0.0; }
+    }
+    void blendAmp(std::vector<double>& outAmp){
         const int nb=(int)bars.size(); std::vector<double> aOld, aFast;
         computeAmpFor(bandTierOld,aOld); computeAmpFor(bandTier,aFast);
-        amp.assign(nb,0.0);
-        for(int b=0;b<nb;++b) amp[b]=(bandTier[b]==bandTierOld[b])?aFast[b]:std::pow(std::max(aFast[b],1e-30),BLENDF)*std::pow(std::max(aOld[b],1e-30),1.0-BLENDF);
+        outAmp.assign(nb,0.0);
+        for(int b=0;b<nb;++b) outAmp[b]=(bandTier[b]==bandTierOld[b])?aFast[b]:std::pow(std::max(aFast[b],1e-30),BLENDF)*std::pow(std::max(aOld[b],1e-30),1.0-BLENDF);
+    }
+    // lectura rapida: solo se recalcula la FFT corta (agudos); las ventanas largas se reutilizan de la ultima lectura completa
+    void fastStep(){
+        if(!havePc||bars.empty()) return;
+        const int nb=(int)bars.size(); if((int)accMax.size()!=nb) accMax.assign(nb,0.0);
+        phave[0]=false; std::vector<double> a; std::vector<double> keepW=wlast; blendAmp(a); wlast=keepW;
+        for(int b=0;b<nb;++b) if(bandTier[b]==0 && a[b]>accMax[b]) accMax[b]=a[b];
     }
     void computeAmpFor(const std::vector<int>& bt,std::vector<double>& out){
         const int nb=(int)bars.size(); out.assign(nb,0.0);
@@ -154,7 +167,7 @@ public:
             const double fc=std::sqrt(edges[b]*edges[b+1]), rr=std::max(0.0,std::min(1.0,std::log2(fc/500.0)/2.0));
                         const float fb=fallDb;   // misma caida para tonos y musica: Release 1000 ms = 17 dB/s (medido en la referencia)
             smooth[b]=std::max(db,smooth[b]-fb*(float)(1.0+(HFFALL-1.0)*rr)); } }
-    std::vector<double> wlast; std::vector<double> pc[4]; bool phave[4]={false,false,false,false};
+    std::vector<double> wlast; std::vector<double> pc[4]; bool phave[4]={false,false,false,false}; bool havePc=false; std::vector<double> accMax; int sinceFast=0, hop=240;
     void compute(float fallDb=1.5f){ computeAmp(); setFromAmps(amp,fallDb); }
     std::vector<double> amp;
     std::vector<float> bars, smooth; std::vector<double> edges;
