@@ -229,12 +229,21 @@ void TitMeterEditor::drawBars (juce::Graphics& g, juce::Rectangle<int> a)
     }
     else
     {
+        // solo dibujo: ante un tono puro aislado, las barras vecinas se muestran con la caida de la referencia
+        // (+1: -13 dB, -1: -18, +2: -31, -2: -36, +-3: -41). La medicion (spec.smooth) no se toca; la musica no cambia.
+        std::vector<float> dv ((size_t) nb); for (int i = 0; i < nb; ++i) dv[(size_t) i] = spec.smooth[(size_t) i];
+        {   int bi = 0; for (int i = 1; i < nb; ++i) if (spec.smooth[(size_t) i] > spec.smooth[(size_t) bi]) bi = i;
+            const float P = spec.smooth[(size_t) bi]; bool iso = P > -45.f && spec.wlast.size() == (size_t) nb && spec.wlast[(size_t) bi] < 0.2;
+            for (int i = 0; i < nb && iso; ++i) if (std::abs (i - bi) > 3 && spec.smooth[(size_t) i] > P - 25.f) iso = false;
+            if (iso) { static const float kc[7] = { 41.f, 36.f, 18.f, 0.f, 13.f, 31.f, 41.f };
+                for (int d = -3; d <= 3; ++d) { const int j = bi + d; if (d != 0 && j >= 0 && j < nb) dv[(size_t) j] = juce::jmin (dv[(size_t) j], P - kc[d + 3]); } }
+        }
         for (int i = 0; i < nb; ++i)
         {
             if (spec.edges[(size_t) i + 1] <= fmin || spec.edges[(size_t) i] >= fmaxv) continue;
             // barras ajustadas a pixeles enteros, con 1 px de separacion y sin halo: bandas vecinas con el mismo nivel se leen como una sola linea
-            const int x0 = (int) std::lround (xOf (spec.edges[(size_t) i])), x1 = (int) std::lround (xOf (spec.edges[(size_t) i + 1])); const int y = (int) std::lround (yOf (spec.smooth[(size_t) i]));
-            const float lv = juce::jlimit (0.f, 1.f, (spec.smooth[(size_t) i] + 50.f) / 50.f);
+            const int x0 = (int) std::lround (xOf (spec.edges[(size_t) i])), x1 = (int) std::lround (xOf (spec.edges[(size_t) i + 1])); const int y = (int) std::lround (yOf (dv[(size_t) i]));
+            const float lv = juce::jlimit (0.f, 1.f, (dv[(size_t) i] + 50.f) / 50.f);
             const auto col = specSolid ? specCol.darker (0.45f).interpolatedWith (specCol.brighter (0.3f), lv) : kBlue.interpolatedWith (kPink, lv).brighter (0.35f);
             const int bw = juce::jmax (1, x1 - x0 - 1), bh = plot.getBottom() - y; if (bh <= 0) continue;
             const float al = (float) barAlphaPct / 100.f;
