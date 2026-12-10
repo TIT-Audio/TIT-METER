@@ -233,7 +233,7 @@ void TitMeterEditor::drawBars (juce::Graphics& g, juce::Rectangle<int> a)
         // (+1: -13 dB, -1: -18, +2: -31, -2: -36, +-3: -41). La medicion (spec.smooth) no se toca; la musica no cambia.
         std::vector<float> dv ((size_t) nb); for (int i = 0; i < nb; ++i) dv[(size_t) i] = spec.smooth[(size_t) i];
         {   int bi = 0; for (int i = 1; i < nb; ++i) if (spec.smooth[(size_t) i] > spec.smooth[(size_t) bi]) bi = i;
-            const float P = spec.smooth[(size_t) bi]; bool iso = P > -45.f && spec.wlast.size() == (size_t) nb && spec.wlast[(size_t) bi] < 0.2;
+            const float P = spec.smooth[(size_t) bi]; bool iso = P > -45.f;
             for (int i = 0; i < nb && iso; ++i) if (std::abs (i - bi) > 3 && spec.smooth[(size_t) i] > P - 25.f) iso = false;
             if (iso) { static const float kc[7] = { 41.f, 36.f, 18.f, 0.f, 13.f, 31.f, 41.f };
                 for (int d = -3; d <= 3; ++d) { const int j = bi + d; if (d != 0 && j >= 0 && j < nb) dv[(size_t) j] = juce::jmin (dv[(size_t) j], P - kc[d + 3]); } }
