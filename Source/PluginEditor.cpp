@@ -232,14 +232,14 @@ void TitMeterEditor::drawBars (juce::Graphics& g, juce::Rectangle<int> a)
         for (int i = 0; i < nb; ++i)
         {
             if (spec.edges[(size_t) i + 1] <= fmin || spec.edges[(size_t) i] >= fmaxv) continue;
-            const float x0 = xOf (spec.edges[(size_t) i]), x1 = xOf (spec.edges[(size_t) i + 1]); const float y = yOf (spec.smooth[(size_t) i]);
+            // barras ajustadas a pixeles enteros, con 1 px de separacion y sin halo: bandas vecinas con el mismo nivel se leen como una sola linea
+            const int x0 = (int) std::lround (xOf (spec.edges[(size_t) i])), x1 = (int) std::lround (xOf (spec.edges[(size_t) i + 1])); const int y = (int) std::lround (yOf (spec.smooth[(size_t) i]));
             const float lv = juce::jlimit (0.f, 1.f, (spec.smooth[(size_t) i] + 50.f) / 50.f);
             const auto col = specSolid ? specCol.darker (0.45f).interpolatedWith (specCol.brighter (0.3f), lv) : kBlue.interpolatedWith (kPink, lv).brighter (0.35f);
-            const float bw = juce::jmax (1.f, x1 - x0 - 1.f), bh = (float) plot.getBottom() - y;
+            const int bw = juce::jmax (1, x1 - x0 - 1), bh = plot.getBottom() - y; if (bh <= 0) continue;
             const float al = (float) barAlphaPct / 100.f;
-            g.setColour (col.withAlpha (0.28f * al)); g.fillRect (x0 - 1.f, y - 2.f, bw + 3.f, bh + 2.f);          // halo
-            g.setColour (col.withAlpha (al)); g.fillRect (x0 + 0.5f, y, bw, bh);                                    // barra (opacidad ajustable)
-            g.setColour (juce::Colours::white.withAlpha (0.85f)); g.fillRect (x0 + 0.5f, y, bw, 2.f);          // borde superior brillante
+            g.setColour (col.withAlpha (al)); g.fillRect (x0, y, bw, bh);                                           // barra (opacidad ajustable)
+            g.setColour (col.brighter (0.6f).withAlpha (juce::jmin (1.f, al + 0.15f))); g.fillRect (x0, y, bw, 1);   // borde superior fino del mismo tono
         }
     }
 }
