@@ -13,6 +13,7 @@ private:
     void timerCallback() override;
     void loadBackground();
     void showSettings();
+    void fillLufsBox();
     void drawBars (juce::Graphics&, juce::Rectangle<int>);
     void drawDrawer (juce::Graphics&, juce::Rectangle<int>);
     void hbar (juce::Graphics&, juce::Rectangle<int>, float v, float lo, float hi, juce::Colour c, const juce::String& label, const juce::String& txt, float marker = -1000.f);
