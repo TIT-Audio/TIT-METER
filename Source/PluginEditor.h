@@ -23,6 +23,7 @@ private:
     double specFs = 0;
     bool fftMode = false, drawerOn = false, gonioOn = true, gonioShown = false, specSolid = true;
     juce::Colour barCol { 0xff3aa0ff }, specCol { 0xff3aa0ff }, gonioCol { 0xffff2fb0 };
+    int gonioBgPct = 30;   // opacidad del fondo del goniometro (%)
     int barAlphaPct = 65;   // opacidad de las barritas RTA (%)
     int fallDbPerSec = 17;   // velocidad de caida de las barras (dB/s)
     int lufsView = 0;   // 0 momentaneo, 1 momentaneo max, 2 corto, 3 corto max, 4 integrado

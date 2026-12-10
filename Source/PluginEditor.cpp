@@ -6,10 +6,10 @@ static const juce::Colour kPink (0xffff2fb0), kBlue (0xff3aa0ff);
 // Deslizador de opacidad (se abre desde el menu de ajustes)
 struct TitAlphaBox : public juce::Component
 {
-    TitAlphaBox (int pct, std::function<void (int)> cb) : onChange (std::move (cb))
+    TitAlphaBox (int pct, std::function<void (int)> cb, const char* title = "Opacidad de las barritas (%)", double minV = 5.0) : onChange (std::move (cb))
     {
-        lab.setText ("Opacidad de las barritas (%)", juce::dontSendNotification); lab.setJustificationType (juce::Justification::centred); addAndMakeVisible (lab);
-        sl.setSliderStyle (juce::Slider::LinearHorizontal); sl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 48, 22); sl.setRange (5.0, 100.0, 1.0); sl.setValue (pct, juce::dontSendNotification);
+        lab.setText (title, juce::dontSendNotification); lab.setJustificationType (juce::Justification::centred); addAndMakeVisible (lab);
+        sl.setSliderStyle (juce::Slider::LinearHorizontal); sl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 48, 22); sl.setRange (minV, 100.0, 1.0); sl.setValue (pct, juce::dontSendNotification);
         sl.onValueChange = [this] { onChange ((int) sl.getValue()); }; addAndMakeVisible (sl); setSize (280, 70);
     }
     void resized() override { auto r = getLocalBounds().reduced (10, 8); lab.setBounds (r.removeFromTop (20)); sl.setBounds (r.removeFromTop (30)); }
@@ -36,6 +36,7 @@ TitMeterEditor::TitMeterEditor (TitMeterProcessor& p) : AudioProcessorEditor (p)
     barCol = juce::Colour ((juce::uint32) TitMeterProcessor::settingInt ("barColour", (int) 0xff3aa0ff)).withAlpha ((juce::uint8) 255);
     specSolid = TitMeterProcessor::settingInt ("specSolid", 1) != 0;
     barAlphaPct = juce::jlimit (5, 100, TitMeterProcessor::settingInt ("barAlpha", 65));
+    gonioBgPct = juce::jlimit (0, 100, TitMeterProcessor::settingInt ("gonioBg", 30));
     specCol = juce::Colour ((juce::uint32) TitMeterProcessor::settingInt ("specColour", (int) 0xff3aa0ff)).withAlpha ((juce::uint8) 255);
     gonioCol = juce::Colour ((juce::uint32) TitMeterProcessor::settingInt ("gonioColour", (int) 0xffff2fb0)).withAlpha ((juce::uint8) 255);
     applyLimits();
@@ -85,6 +86,9 @@ void TitMeterEditor::showSettings()
     m.addSeparator (); m.addSectionHeader ("Color del goniometro (XY)");
     for (int i = 0; i < 8; ++i) m.addColouredItem (70 + i, cols[i].n, juce::Colour (cols[i].c), true, gonioCol.getARGB() == juce::Colour (cols[i].c).getARGB());
     m.addItem (78, "Otro color...");
+    m.addSectionHeader ("Opacidad del fondo del goniometro");
+    for (int i = 0; i < 6; ++i) { static const int pc[6] = { 0, 15, 30, 50, 75, 100 }; m.addItem (80 + i, juce::String (pc[i]) + " %" + (pc[i] == 30 ? "  (por defecto)" : ""), true, gonioBgPct == pc[i]); }
+    m.addItem (86, "Ajustar con deslizador...");
     m.addSeparator (); m.addSectionHeader ("Arranque de instancias nuevas");
     m.addItem (5, "Analizador: barritas", true, TitMeterProcessor::settingInt ("analyzer", 0) == 0); m.addItem (6, "Analizador: FFT", true, TitMeterProcessor::settingInt ("analyzer", 0) == 1);
     m.addItem (7, "Panel derecho: desplegado", true, TitMeterProcessor::settingInt ("drawer", 0) != 0); m.addItem (8, "Panel derecho: oculto", true, TitMeterProcessor::settingInt ("drawer", 0) == 0);
@@ -105,6 +109,13 @@ void TitMeterEditor::showSettings()
             juce::CallOutBox::launchAsynchronously (std::move (box), settings.getScreenBounds(), nullptr);
         }
         if (r >= 70 && r < 78) { gonioCol = juce::Colour (cols[r - 70].c); TitMeterProcessor::setSettingInt ("gonioColour", (int) gonioCol.getARGB()); repaint(); }
+        if (r >= 80 && r < 86) { static const int pc[6] = { 0, 15, 30, 50, 75, 100 }; gonioBgPct = pc[r - 80]; TitMeterProcessor::setSettingInt ("gonioBg", gonioBgPct); repaint(); }
+        if (r == 86)
+        {
+            juce::Component::SafePointer<TitMeterEditor> sp (this);
+            auto box = std::make_unique<TitAlphaBox> (gonioBgPct, [sp] (int v) { if (sp != nullptr) { sp->gonioBgPct = v; TitMeterProcessor::setSettingInt ("gonioBg", v); sp->repaint(); } }, "Opacidad del fondo del goniometro (%)", 0.0);
+            juce::CallOutBox::launchAsynchronously (std::move (box), settings.getScreenBounds(), nullptr);
+        }
         if (r == 78)
         {
             juce::Component::SafePointer<TitMeterEditor> sp (this);
@@ -268,7 +279,7 @@ void TitMeterEditor::drawDrawer (juce::Graphics& g, juce::Rectangle<int>)
 void TitMeterEditor::drawGonio (juce::Graphics& g, juce::Rectangle<int> area)
 {
     auto gr = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), area.getHeight()), juce::jmin (area.getWidth(), area.getHeight()));
-    g.setColour (juce::Colour (0xe6050509)); g.fillRect (gr);   // fondo oscuro para que se vean bien los colores
+    g.setColour (juce::Colour (0xff050509).withAlpha ((float) gonioBgPct / 100.f)); g.fillRect (gr);   // fondo oscuro, con la opacidad elegida en el menu (por defecto 30 %): deja ver el fondo del plugin
     g.setColour (juce::Colour (0x44ffffff)); g.drawRect (gr); g.drawLine ((float) gr.getX(), (float) gr.getBottom(), (float) gr.getRight(), (float) gr.getY(), 0.5f); g.drawLine ((float) gr.getX(), (float) gr.getY(), (float) gr.getRight(), (float) gr.getBottom(), 0.5f);
     g.setColour (gonioCol.withAlpha (0.8f));
     const float cx = gr.getCentreX(), cy = gr.getCentreY(), sc = gr.getWidth() * 0.5f / 1.4142f;   // L=R=fondo de escala llega justo al borde
