@@ -24,7 +24,7 @@ private:
     bool fftMode = false, drawerOn = false, gonioOn = true, gonioShown = false, specSolid = true;
     juce::Colour barCol { 0xff3aa0ff }, specCol { 0xff3aa0ff }, gonioCol { 0xffff2fb0 };
     int gonioBgPct = 30;   // opacidad del fondo del goniometro (%)
-    int barAlphaPct = 65;   // opacidad de las barritas RTA (%)
+    int barAlphaPct = 73;   // opacidad de las barritas RTA (%)
     int fallDbPerSec = 17;   // velocidad de caida de las barras (dB/s)
     int lufsView = 0;   // 0 momentaneo, 1 momentaneo max, 2 corto, 3 corto max, 4 integrado
     juce::TextButton settings { "..." }, drawerBtn { ">>" }, resetBtn { "Reset" }, gonioBtn { "XY" };
@@ -34,6 +34,8 @@ private:
     int minWidth() const { return drawerOn ? 940 : 520; }
     void drawGonio (juce::Graphics&, juce::Rectangle<int>);
     float dispL = -120.f, dispR = -120.f;
+    static constexpr int kNumFrames = 10;   // constante: cuanto mas alta, mas quietos los numeros del OUT (10 = ~3 actualizaciones/s)
+    float numL = -120.f, numR = -120.f, numAccL = -120.f, numAccR = -120.f; int numCnt = 0;
     float uiHoldL = -120.f, uiHoldR = -120.f; int uiAgeL = 0, uiAgeR = 0;
     void drawOut (juce::Graphics&, juce::Rectangle<int>);
     std::vector<float> goL, goR; int goPos = 0;
