@@ -238,8 +238,9 @@ void TitMeterEditor::drawBars (juce::Graphics& g, juce::Rectangle<int> a)
             const auto col = specSolid ? specCol.darker (0.45f).interpolatedWith (specCol.brighter (0.3f), lv) : kBlue.interpolatedWith (kPink, lv).brighter (0.35f);
             const int bw = juce::jmax (1, x1 - x0 - 1), bh = plot.getBottom() - y; if (bh <= 0) continue;
             const float al = (float) barAlphaPct / 100.f;
+            g.setColour (col.withAlpha (0.28f * al)); g.fillRect (x0, y, bw, bh);                                   // base de brillo (dentro de la barra, no sobresale)
             g.setColour (col.withAlpha (al)); g.fillRect (x0, y, bw, bh);                                           // barra (opacidad ajustable)
-            g.setColour (col.brighter (0.6f).withAlpha (juce::jmin (1.f, al + 0.15f))); g.fillRect (x0, y, bw, 1);   // borde superior fino del mismo tono
+            g.setColour (juce::Colours::white.withAlpha (0.8f * juce::jmin (1.f, al + 0.15f))); g.fillRect (x0, y, bw, 1);   // borde superior fino del mismo tono
         }
     }
 }
